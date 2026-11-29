@@ -1,0 +1,29 @@
+# Banco de dados local
+db.sqlite3
+db.sqlite3-journal
+
+# Arquivos enviados pelos usuários
+media/
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Ambiente virtual
+.venv/
+venv/
+
+# Variáveis de ambiente
+.env
+
+# Compactados
+*.zip
+
+# Sistema operacional, editores e ferramentas locais
+.DS_Store
+.vscode/
+.claude/
+CLAUDE.md
