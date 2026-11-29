@@ -7,11 +7,13 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from .models import Categoria, Pedido, Produto
+from . import caixa as caixa_ops
+from .models import Caixa, Categoria, Movimento, Pedido, Produto
 
 
 class LojaTestCase(TestCase):
@@ -22,14 +24,40 @@ class LojaTestCase(TestCase):
         )
 
     def entrar_como_equipe(self):
-        self.client.force_login(User.objects.create_user('equipe', is_staff=True))
+        self.equipe = User.objects.create_user('equipe', is_staff=True)
+        self.client.force_login(self.equipe)
+
+    def entrar_como_admin(self):
+        self.admin = User.objects.create_superuser('admin')
+        self.client.force_login(self.admin)
+
+    def abrir_caixa(self, valor='100.00'):
+        dono = User.objects.get_or_create(username='dono', defaults={'is_staff': True})[0]
+        return Caixa.objects.create(aberto_por=dono, valor_inicial=Decimal(valor))
+
+    def registrar(self, *itens, **campos):
+        """Envia o formulário como o navegador: 5 linhas, as não usadas em branco."""
+        dados = {'nome': 'Maria', 'pagamento': 'pix', 'valor_recebido': ''} | campos
+        dados |= {'itens-TOTAL_FORMS': 5, 'itens-INITIAL_FORMS': 0, 'itens-MIN_NUM_FORMS': 1, 'itens-MAX_NUM_FORMS': 5}
+        for indice in range(5):
+            produto, quantidade = itens[indice] if indice < len(itens) else ('', '')
+            dados[f'itens-{indice}-produto'] = getattr(produto, 'pk', produto)
+            dados[f'itens-{indice}-quantidade'] = quantidade
+        return self.client.post(reverse('registrar-compra'), dados)
 
 
 class AcessoTests(LojaTestCase):
     def setUp(self):
         super().setUp()
         produto, categoria = [self.produto.pk], [self.categoria.pk]
+        caixa = self.abrir_caixa()
+        compra = Pedido.objects.create(nome='Ana', pagamento='pix', total=1, caixa=caixa)
+        self.urls_admin = [reverse('sangria'), reverse('cancelar-compra', args=[compra.pk])]
         self.urls = [
+            reverse('caixa'),
+            reverse('detalhar-caixa', args=[caixa.pk]),
+            reverse('fechar-caixa'),
+            reverse('suprimento'),
             reverse('listar-produtos'),
             reverse('detalhar-produto', args=produto),
             reverse('adicionar-produto'),
@@ -45,12 +73,15 @@ class AcessoTests(LojaTestCase):
         ]
 
     def assert_bloqueado(self):
-        dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '1', 'nome': 'Nova'}
-        for url in self.urls:
+        dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '1', 'nome': 'Nova', 'motivo': 'x', 'valor_contado': 0}
+        for url in self.urls + self.urls_admin + [reverse('abrir-caixa')]:
             for resposta in (self.client.get(url), self.client.post(url, dados)):
-                self.assertRedirects(resposta, f"{reverse('acessar')}?next={url}")
+                self.assertRedirects(resposta, f"{reverse('acessar')}?next={url}", fetch_redirect_response=False)
         self.assertEqual(list(Produto.objects.values_list('descricao', flat=True)), ['Mouse'])
         self.assertEqual(list(Categoria.objects.values_list('nome', flat=True)), ['Informática'])
+        self.assertTrue(Caixa.objects.get().aberto)
+        self.assertFalse(Movimento.objects.exists())
+        self.assertIsNone(Pedido.objects.get().cancelada_em)
 
     def test_visitante_nao_acessa(self):
         self.assert_bloqueado()
@@ -65,6 +96,19 @@ class AcessoTests(LojaTestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         # GET na exclusão só pede confirmação
         self.assertTrue(Produto.objects.filter(pk=self.produto.pk).exists())
+
+    def test_sangria_e_cancelamento_so_para_administrador(self):
+        self.entrar_como_equipe()
+        for url in self.urls_admin:
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.post(url, {'valor': 1, 'motivo': 'x'}).status_code, 403)
+        self.assertFalse(Movimento.objects.exists())
+        self.assertIsNone(Pedido.objects.get().cancelada_em)
+        self.assertNotContains(self.client.get(reverse('caixa')), reverse('sangria'))
+
+        self.entrar_como_admin()
+        for url in self.urls_admin:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
 
     def test_carrinho_nao_existe_mais(self):
         self.assertEqual(self.client.get('/carrinho/').status_code, 404)
@@ -143,17 +187,8 @@ class CompraTests(LojaTestCase):
     def setUp(self):
         super().setUp()
         self.outro = Produto.objects.create(descricao='Zip', quantidade=5, valor=Decimal('1.00'))
+        self.caixa = self.abrir_caixa()
         self.entrar_como_equipe()
-
-    def registrar(self, *itens, **campos):
-        """Envia o formulário como o navegador: 5 linhas, as não usadas em branco."""
-        dados = {'nome': 'Maria', 'pagamento': 'pix'} | campos
-        dados |= {'itens-TOTAL_FORMS': 5, 'itens-INITIAL_FORMS': 0, 'itens-MIN_NUM_FORMS': 1, 'itens-MAX_NUM_FORMS': 5}
-        for indice in range(5):
-            produto, quantidade = itens[indice] if indice < len(itens) else ('', '')
-            dados[f'itens-{indice}-produto'] = getattr(produto, 'pk', produto)
-            dados[f'itens-{indice}-quantidade'] = quantidade
-        return self.client.post(reverse('registrar-compra'), dados)
 
     def assert_nada_gravado(self):
         self.assertFalse(Pedido.objects.exists())
@@ -217,6 +252,159 @@ class CompraTests(LojaTestCase):
         self.assertEqual(contexto['mais_vendidos'][0]['vendidos'], 2)
         self.assertEqual(contexto['mais_vendidos'][0]['receita'], Decimal('99.80'))
         self.assertEqual(contexto['semana'][-1]['quantidade'], 1)
+
+
+class CaixaTests(LojaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.entrar_como_admin()
+
+    def abrir_pela_tela(self, valor='100.00'):
+        return self.client.post(reverse('abrir-caixa'), {'valor_inicial': valor})
+
+    def movimentar(self, tipo, valor):
+        return self.client.post(reverse(tipo), {'valor': valor, 'motivo': 'troco'})
+
+    def fechar(self, contado):
+        return self.client.post(reverse('fechar-caixa'), {'valor_contado': contado})
+
+    def cancelar(self, compra):
+        return self.client.post(reverse('cancelar-compra', args=[compra.pk]), {'motivo': 'desistiu'})
+
+    def estoque(self):
+        self.produto.refresh_from_db()
+        return self.produto.quantidade
+
+    def test_sem_caixa_aberto_nao_vende(self):
+        self.assertRedirects(self.registrar((self.produto, 1)), reverse('caixa'))
+        self.assertFalse(Pedido.objects.exists())
+        self.assertEqual(self.estoque(), 10)
+        self.assertContains(self.client.get(reverse('caixa')), 'Abrir Caixa')
+
+    def test_existe_um_unico_caixa_aberto(self):
+        self.abrir_pela_tela()
+        self.abrir_pela_tela('50')
+        caixa = Caixa.objects.get()
+        self.assertEqual((caixa.valor_inicial, caixa.aberto_por), (Decimal('100.00'), self.admin))
+        # O próprio banco impede o segundo
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Caixa.objects.create(aberto_por=self.admin, valor_inicial=0)
+
+    def test_valor_inicial_negativo(self):
+        self.assertIn('valor_inicial', self.abrir_pela_tela('-1').context['form'].errors)
+        self.assertFalse(Caixa.objects.exists())
+
+    def test_venda_guarda_caixa_e_quem_registrou(self):
+        self.abrir_pela_tela()
+        self.registrar((self.produto, 1), valor_recebido='999')
+        compra = Pedido.objects.get()
+        self.assertEqual((compra.caixa, compra.registrado_por), (Caixa.objects.get(), self.admin))
+        # Valor recebido só vale para dinheiro
+        self.assertIsNone(compra.valor_recebido)
+
+    def test_dinheiro_exige_valor_suficiente_e_calcula_troco(self):
+        self.abrir_pela_tela()
+        for recebido in ('', '49.89'):
+            resposta = self.registrar((self.produto, 1), pagamento='dinheiro', valor_recebido=recebido)
+            self.assertIn('valor_recebido', resposta.context['form'].errors)
+        self.assertFalse(Pedido.objects.exists())
+        self.assertEqual(self.estoque(), 10)
+
+        resposta = self.registrar((self.produto, 1), pagamento='dinheiro', valor_recebido='50')
+        self.assertEqual(Pedido.objects.get().troco, Decimal('0.10'))
+        self.assertContains(self.client.get(resposta.url), 'Troco: R$ 0,10')
+
+    def test_conferencia_no_fechamento(self):
+        self.abrir_pela_tela()
+        self.registrar((self.produto, 1), pagamento='dinheiro', valor_recebido='60')
+        self.registrar((self.produto, 2))  # Pix não entra na gaveta
+        self.movimentar('suprimento', '20')
+        self.movimentar('sangria', '30')
+        caixa = Caixa.objects.get()
+        self.assertEqual(caixa.dinheiro_esperado(), Decimal('139.90'))
+        self.assertEqual(
+            [(t['nome'], t['quantidade'], t['total']) for t in caixa.totais_por_pagamento()],
+            [('Dinheiro', 1, Decimal('49.90')), ('Pix', 1, Decimal('99.80'))],
+        )
+
+        self.assertRedirects(self.fechar('139.00'), reverse('detalhar-caixa', args=[caixa.pk]))
+        caixa.refresh_from_db()
+        self.assertFalse(caixa.aberto)
+        self.assertEqual(caixa.fechado_por, self.admin)
+        self.assertEqual((caixa.valor_esperado, caixa.diferenca), (Decimal('139.90'), Decimal('-0.90')))
+        self.assertContains(self.client.get(reverse('detalhar-caixa', args=[caixa.pk])), '(falta)')
+        self.assertContains(self.client.get(reverse('caixa')), reverse('detalhar-caixa', args=[caixa.pk]))
+
+        # Fechado, não recebe mais nada
+        self.registrar((self.produto, 1))
+        self.movimentar('suprimento', '5')
+        self.fechar('0')
+        caixa.refresh_from_db()
+        self.assertEqual((Pedido.objects.count(), Movimento.objects.count(), caixa.valor_contado), (2, 2, 139))
+
+    def test_operacao_em_caixa_fechado_por_outra_pessoa_e_recusada(self):
+        antigo = self.abrir_caixa()
+        Caixa.objects.update(aberto=False)
+        movimento = Movimento(caixa=antigo, tipo='suprimento', valor=1, motivo='x', registrado_por=self.admin)
+        with self.assertRaises(caixa_ops.OperacaoRecusada):
+            caixa_ops.gravar_movimento(movimento)
+        self.assertFalse(Movimento.objects.exists())
+
+    def test_sangria_limitada_ao_dinheiro_do_caixa(self):
+        self.abrir_pela_tela('10')
+        for valor in ('10.01', '0', '-5'):
+            self.assertEqual(self.movimentar('sangria', valor).status_code, 200)
+        self.assertFalse(Movimento.objects.exists())
+        self.movimentar('sangria', '10')
+        self.assertEqual(Caixa.objects.get().dinheiro_esperado(), 0)
+
+    def test_cancelar_devolve_estoque_e_sai_dos_totais(self):
+        self.abrir_pela_tela()
+        self.registrar((self.produto, 2), pagamento='dinheiro', valor_recebido='100')
+        compra = Pedido.objects.get()
+        self.assertRedirects(self.cancelar(compra), reverse('listar-compras'))
+        self.cancelar(compra)  # segundo clique não devolve de novo
+
+        compra.refresh_from_db()
+        self.assertEqual((compra.cancelada_por, compra.motivo_cancelamento), (self.admin, 'desistiu'))
+        self.assertEqual(self.estoque(), 10)
+        self.assertEqual(Caixa.objects.get().dinheiro_esperado(), 100)
+        painel = self.client.get(reverse('painel')).context
+        self.assertEqual(painel['dia'], {'quantidade': 0, 'total': 0})
+        self.assertEqual(list(painel['mais_vendidos']), [])
+        self.assertEqual(list(painel['ultimas']), [])
+        self.assertContains(self.client.get(reverse('listar-compras')), 'Cancelada')
+
+    def test_motivo_do_cancelamento_e_obrigatorio(self):
+        self.abrir_pela_tela()
+        self.registrar((self.produto, 1))
+        compra = Pedido.objects.get()
+        self.client.post(reverse('cancelar-compra', args=[compra.pk]), {'motivo': ''})
+        compra.refresh_from_db()
+        self.assertIsNone(compra.cancelada_em)
+
+    def test_nao_devolve_dinheiro_que_nao_esta_no_caixa(self):
+        self.abrir_pela_tela('0')
+        self.registrar((self.produto, 1), pagamento='dinheiro', valor_recebido='50')
+        self.movimentar('sangria', '49.90')
+        resposta = self.cancelar(Pedido.objects.get())
+        self.assertContains(resposta, 'Não há dinheiro no caixa')
+        self.assertIsNone(Pedido.objects.get().cancelada_em)
+        self.assertEqual(self.estoque(), 9)
+
+    def test_compra_de_caixa_fechado_nao_cancela(self):
+        self.abrir_pela_tela()
+        self.registrar((self.produto, 1))
+        self.fechar('100')
+        self.cancelar(Pedido.objects.get())
+        self.assertIsNone(Pedido.objects.get().cancelada_em)
+        self.assertEqual(self.estoque(), 9)
+
+    def test_compra_antiga_sem_caixa_pode_ser_cancelada(self):
+        compra = Pedido.objects.create(nome='Ana', pagamento='pix', total=Decimal('49.90'))
+        compra.itens.create(produto=self.produto, quantidade=1, valor=Decimal('49.90'))
+        self.cancelar(compra)
+        self.assertEqual(self.estoque(), 11)
 
 
 class PopularTests(TestCase):

@@ -13,7 +13,7 @@
         <div class="tabela-container">
             <table>
                 <thead>
-                    <tr><th>Compra</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th>Total</th></tr>
+                    <tr><th>Compra</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th>Total</th><th>Quem</th><th>Ações</th></tr>
                 </thead>
                 <tbody>
                     {% for compra in compras %}
@@ -26,11 +26,27 @@
                                     <div>{{ item.quantidade }}x {{ item.produto.descricao }} (R$ {{ item.valor }})</div>
                                 {% endfor %}
                             </td>
-                            <td>{{ compra.get_pagamento_display }}</td>
-                            <td>R$ {{ compra.total }}</td>
+                            <td>
+                                {{ compra.get_pagamento_display }}
+                                {% if compra.troco is not None %}
+                                    <div class="subtitulo">Recebido R$ {{ compra.valor_recebido }}, troco R$ {{ compra.troco|floatformat:2 }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="sem-quebra">{% if compra.cancelada_em %}<s>R$ {{ compra.total }}</s>{% else %}R$ {{ compra.total }}{% endif %}</td>
+                            <td>{{ compra.registrado_por.username|default:"—" }}</td>
+                            <td>
+                                {% if compra.cancelada_em %}
+                                    <span class="cancelada">Cancelada</span>
+                                    <div class="subtitulo">{{ compra.motivo_cancelamento }}</div>
+                                {% elif user.is_superuser and compra.pode_cancelar %}
+                                    <a href="{% url "cancelar-compra" compra.pk %}" class="btn-detalhes">Cancelar</a>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="6">Nenhuma compra registrada.</td></tr>
+                        <tr><td colspan="8">Nenhuma compra registrada.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

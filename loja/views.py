@@ -1,17 +1,46 @@
 from datetime import timedelta
 
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db import transaction
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError
 from django.db.models import Count, DecimalField, F, ProtectedError, Sum
 from django.shortcuts import render, redirect, get_object_or_404
-from django.utils import timezone
+from django.utils import formats, timezone
 
-from .forms import CategoriaForm, ItensFormSet, PedidoForm, ProdutoForm
-from .models import Categoria, ItemPedido, Pedido, Produto
+from . import caixa
+from .forms import (
+    AberturaForm,
+    CancelamentoForm,
+    CategoriaForm,
+    FechamentoForm,
+    ItensFormSet,
+    MovimentoForm,
+    PedidoForm,
+    ProdutoForm,
+)
+from .models import Caixa, Categoria, ItemPedido, Movimento, Pedido, Produto
 
 # Sistema de gestão: todas as páginas da loja são só para a equipe
 somente_equipe = staff_member_required(login_url='acessar')
+
+
+def somente_admin(view):
+    """Sangria e cancelamento: só o administrador (superusuário)."""
+    @wraps(view)
+    def verificar(request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return somente_equipe(verificar)
+
+
+def _formulario(request, form, titulo, aviso, botao, voltar):
+    contexto = {'form': form, 'titulo': titulo, 'aviso': aviso, 'botao': botao, 'voltar': voltar}
+    return render(request, 'loja/formulario.html', contexto)
 
 
 def _salvar(request, form, titulo, mensagem, destino):
@@ -19,8 +48,7 @@ def _salvar(request, form, titulo, mensagem, destino):
         form.save()
         messages.success(request, mensagem)
         return redirect(destino)
-    contexto = {'form': form, 'titulo': titulo, 'voltar': destino}
-    return render(request, 'loja/formulario.html', contexto)
+    return _formulario(request, form, titulo, 'Preencha os campos abaixo.', 'Salvar', destino)
 
 
 def _excluir(request, objeto, destino):
@@ -103,43 +131,169 @@ def excluir_categoria(request, id):
 
 @somente_equipe
 def listar_compras(request):
-    compras = Pedido.objects.prefetch_related('itens__produto')
+    compras = Pedido.objects.select_related('caixa', 'registrado_por').prefetch_related('itens__produto')
     return render(request, 'loja/compras.html', {'compras': compras})
 
 
 @somente_equipe
 def registrar_compra(request):
+    atual = _caixa_aberto()
+    if not atual:
+        messages.error(request, 'Abra o caixa antes de registrar uma compra.')
+        return redirect('caixa')
+
     form = PedidoForm(request.POST or None)
     itens = ItensFormSet(request.POST or None)
     if request.method == 'POST' and all([form.is_valid(), itens.is_valid()]):
         # Linhas deixadas em branco chegam como dicionários vazios
         escolhidos = [item for item in itens.cleaned_data if item]
-        with transaction.atomic():
-            compra = form.save(commit=False)
-            compra.total = sum(item['produto'].valor * item['quantidade'] for item in escolhidos)
-            compra.save()
-            for item in escolhidos:
-                produto, quantidade = item['produto'], item['quantidade']
-                # Só baixa o estoque se ainda houver unidades suficientes
-                baixou = Produto.objects.filter(pk=produto.pk, quantidade__gte=quantidade).update(
-                    quantidade=F('quantidade') - quantidade
-                )
-                if not baixou:
-                    transaction.set_rollback(True)
-                    form.add_error(None, f'Estoque insuficiente de "{produto}".')
-                    break
-                compra.itens.create(produto=produto, quantidade=quantidade, valor=produto.valor)
+        compra = form.save(commit=False)
+        compra.caixa = atual
+        compra.registrado_por = request.user
+        compra.total = sum(item['produto'].valor * item['quantidade'] for item in escolhidos)
+        if compra.pagamento != 'dinheiro':
+            compra.valor_recebido = None
+
+        if compra.pagamento == 'dinheiro' and (compra.valor_recebido is None or compra.valor_recebido < compra.total):
+            total = formats.localize(compra.total)
+            form.add_error('valor_recebido', f'Informe o dinheiro recebido: pelo menos R$ {total}.')
+        else:
+            try:
+                caixa.gravar_compra(compra, escolhidos)
+            except caixa.OperacaoRecusada as recusa:
+                form.add_error(None, str(recusa))
             else:
-                messages.success(request, f'Compra #{compra.pk} registrada com sucesso.')
+                mensagem = f'Compra #{compra.pk} registrada. Total: R$ {formats.localize(compra.total)}.'
+                if compra.troco is not None:
+                    mensagem += f' Troco: R$ {formats.localize(compra.troco)}.'
+                messages.success(request, mensagem)
                 return redirect('listar-compras')
 
     return render(request, 'loja/registrar-compra.html', {'form': form, 'itens': itens})
 
 
+@somente_admin
+def cancelar_compra(request, id):
+    compra = get_object_or_404(Pedido, pk=id)
+    if not compra.pode_cancelar:
+        messages.error(request, 'Esta compra não pode mais ser cancelada.')
+        return redirect('listar-compras')
+
+    form = CancelamentoForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            caixa.cancelar_compra(compra, request.user, form.cleaned_data['motivo'])
+        except caixa.OperacaoRecusada as recusa:
+            form.add_error(None, str(recusa))
+        else:
+            messages.success(request, f'{compra} cancelada. O estoque foi devolvido.')
+            return redirect('listar-compras')
+
+    aviso = f'Cliente {compra.nome}, total R$ {formats.localize(compra.total)}. O estoque será devolvido.'
+    return _formulario(request, form, f'Cancelar {compra}', aviso, 'Confirmar cancelamento', 'listar-compras')
+
+
+# Caixa
+
+def _caixa_aberto():
+    return Caixa.objects.filter(aberto=True).first()
+
+
+@somente_equipe
+def ver_caixa(request, id=None):
+    """Sem id: o caixa aberto e o histórico. Com id: os detalhes daquele caixa."""
+    selecionado = get_object_or_404(Caixa, pk=id) if id else _caixa_aberto()
+    contexto = {
+        'caixa': selecionado,
+        'historico': None if id else Caixa.objects.filter(aberto=False).select_related('fechado_por'),
+    }
+    if selecionado:
+        contexto |= {
+            'esperado': selecionado.dinheiro_esperado() if selecionado.aberto else selecionado.valor_esperado,
+            'totais': selecionado.totais_por_pagamento(),
+            'movimentos': selecionado.movimentos.select_related('registrado_por'),
+            'compras': selecionado.compras.select_related('registrado_por'),
+        }
+    return render(request, 'loja/caixa.html', contexto)
+
+
+@somente_equipe
+def abrir_caixa(request):
+    if _caixa_aberto():
+        messages.error(request, 'Já existe um caixa aberto.')
+        return redirect('caixa')
+
+    form = AberturaForm(request.POST or None, instance=Caixa(aberto_por=request.user))
+    if request.method == 'POST' and form.is_valid():
+        try:
+            form.save()
+        except IntegrityError:
+            messages.error(request, 'Já existe um caixa aberto.')
+        else:
+            messages.success(request, 'Caixa aberto.')
+        return redirect('caixa')
+
+    aviso = 'Informe o dinheiro que está na gaveta para o troco.'
+    return _formulario(request, form, 'Abrir Caixa', aviso, 'Abrir caixa', 'caixa')
+
+
+@somente_equipe
+def fechar_caixa(request):
+    atual = _caixa_aberto()
+    if not atual:
+        messages.error(request, 'Não há caixa aberto.')
+        return redirect('caixa')
+
+    form = FechamentoForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            caixa.fechar(atual, request.user, **form.cleaned_data)
+        except caixa.OperacaoRecusada as recusa:
+            messages.error(request, str(recusa))
+        else:
+            messages.success(request, f'{atual} fechado.')
+        return redirect('detalhar-caixa', atual.pk)
+
+    aviso = 'Conte o dinheiro da gaveta. Depois de fechado, o caixa não pode ser alterado.'
+    return _formulario(request, form, 'Fechar Caixa', aviso, 'Fechar caixa', 'caixa')
+
+
+def _registrar_movimento(request, tipo):
+    atual = _caixa_aberto()
+    if not atual:
+        messages.error(request, 'Não há caixa aberto.')
+        return redirect('caixa')
+
+    movimento = Movimento(caixa=atual, tipo=tipo, registrado_por=request.user)
+    form = MovimentoForm(request.POST or None, instance=movimento)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            caixa.gravar_movimento(movimento)
+        except caixa.OperacaoRecusada as recusa:
+            form.add_error(None, str(recusa))
+        else:
+            messages.success(request, 'Movimento registrado no caixa.')
+            return redirect('caixa')
+
+    aviso = f'Dinheiro esperado no caixa: R$ {formats.localize(atual.dinheiro_esperado())}.'
+    return _formulario(request, form, Movimento.TIPOS[tipo], aviso, 'Registrar', 'caixa')
+
+
+@somente_equipe
+def suprimento(request):
+    return _registrar_movimento(request, 'suprimento')
+
+
+@somente_admin
+def sangria(request):
+    return _registrar_movimento(request, 'sangria')
+
+
 # Painel de vendas
 
 def _vendas(**filtro):
-    return Pedido.objects.filter(**filtro).aggregate(quantidade=Count('id'), total=Sum('total', default=0))
+    compras = Pedido.objects.filter(cancelada_em__isnull=True, **filtro)
+    return compras.aggregate(quantidade=Count('id'), total=Sum('total', default=0))
 
 
 @somente_equipe
@@ -147,7 +301,8 @@ def painel(request):
     hoje = timezone.localdate()
     mes = _vendas(criado_em__date__gte=hoje.replace(day=1))
     mais_vendidos = (
-        ItemPedido.objects.values('produto', 'produto__descricao')
+        ItemPedido.objects.filter(pedido__cancelada_em__isnull=True)
+        .values('produto', 'produto__descricao')
         .annotate(
             vendidos=Sum('quantidade'),
             receita=Sum(F('quantidade') * F('valor'), output_field=DecimalField()),
@@ -162,6 +317,6 @@ def painel(request):
         'produtos': Produto.objects.count(),
         'mais_vendidos': mais_vendidos,
         'semana': [{'data': data, **_vendas(criado_em__date=data)} for data in semana],
-        'ultimas': Pedido.objects.all()[:5],
+        'ultimas': Pedido.objects.filter(cancelada_em__isnull=True)[:5],
     }
     return render(request, 'loja/painel.html', contexto)

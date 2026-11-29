@@ -19,6 +19,7 @@
                 {% if user.is_staff %}
                     <li><a href="{% url "listar-produtos" %}">Produtos</a></li>
                     <li><a href="{% url "listar-categorias" %}">Categorias</a></li>
+                    <li><a href="{% url "caixa" %}">Caixa</a></li>
                     <li><a href="{% url "listar-compras" %}">Compras</a></li>
                     <li><a href="{% url "painel" %}">Painel</a></li>
                 {% endif %}

@@ -3,7 +3,7 @@
 {% block conteudo %}
     <section class="card-painel">
         <h2>{{ titulo }}</h2>
-        <p class="subtitulo">Preencha os campos abaixo.</p>
+        <p class="subtitulo">{{ aviso }}</p>
 
         {# action vazio: o mesmo template atende cadastro e edição #}
         <form action="" method="POST" enctype="multipart/form-data">
@@ -11,8 +11,8 @@
             {% include "campos-formulario.html" %}
 
             <div class="form-actions">
-                <button class="btn-primary" type="submit">Salvar</button>
-                <a href="{% url voltar %}" class="btn-secondary">Cancelar</a>
+                <button class="btn-primary" type="submit">{{ botao }}</button>
+                <a href="{% url voltar %}" class="btn-secondary">Voltar</a>
             </div>
         </form>
     </section>
