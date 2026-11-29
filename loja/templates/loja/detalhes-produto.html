@@ -32,12 +32,8 @@
         </div>
 
         <div class="form-actions">
-            {% include "loja/botao-comprar.html" %}
-
-            {% if user.is_staff %}
-                <a href="{% url "editar-produto" produto.pk %}" class="btn-secondary">Editar</a>
-                <a href="{% url "excluir-produto" produto.pk %}" class="btn-perigo">Excluir</a>
-            {% endif %}
+            <a href="{% url "editar-produto" produto.pk %}" class="btn-primary">Editar</a>
+            <a href="{% url "excluir-produto" produto.pk %}" class="btn-perigo">Excluir</a>
         </div>
     </section>
 

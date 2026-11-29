@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
@@ -43,25 +42,22 @@ class Produto(models.Model):
 class Pedido(models.Model):
     PAGAMENTOS = {'pix': 'Pix', 'cartao': 'Cartão de crédito', 'boleto': 'Boleto'}
 
-    cliente = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='pedidos'
-    )
-    nome = models.CharField(max_length=150, verbose_name='Nome completo')
-    endereco = models.CharField(max_length=200, verbose_name='Endereço de entrega')
+    nome = models.CharField(max_length=150, verbose_name='Nome do cliente')
     pagamento = models.CharField(max_length=10, choices=PAGAMENTOS, verbose_name='Forma de pagamento')
     total = models.DecimalField(max_digits=12, decimal_places=2)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-criado_em']
+        verbose_name = 'Compra'
 
     def __str__(self):
-        return f'Pedido #{self.pk}'
+        return f'Compra #{self.pk}'
 
 
 class ItemPedido(models.Model):
     pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name='itens')
-    produto = models.ForeignKey(Produto, on_delete=models.PROTECT)
-    quantidade = models.PositiveIntegerField()
-    # Preço no momento da compra: mudar o produto depois não altera o pedido
+    produto = models.ForeignKey(Produto, on_delete=models.PROTECT, verbose_name='Produto')
+    quantidade = models.PositiveIntegerField(validators=[MinValueValidator(1)], verbose_name='Quantidade')
+    # Preço no momento da compra: mudar o produto depois não altera a compra
     valor = models.DecimalField(max_digits=10, decimal_places=2)

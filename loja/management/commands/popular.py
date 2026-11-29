@@ -2,7 +2,6 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
-from django.contrib.auth.models import User
 from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
 
@@ -29,10 +28,10 @@ PRODUTOS = [
 
 
 class Command(BaseCommand):
-    help = 'Cria dados de demonstração: categorias, produtos com imagem, um cliente e um pedido.'
+    help = 'Cria dados de demonstração: categorias, produtos com imagem e uma compra.'
 
     def handle(self, *args, **options):
-        # O cliente de demonstração tem senha fraca
+        # Dados fictícios não podem se misturar aos reais
         if not settings.DEBUG:
             raise CommandError('Use apenas em desenvolvimento (DEBUG=True).')
 
@@ -50,17 +49,9 @@ class Command(BaseCommand):
                 with (IMAGENS / imagem).open('rb') as arquivo:
                     produto.imagem.save(imagem, File(arquivo))
 
-        cliente, criado = User.objects.get_or_create(username='cliente', defaults={'first_name': 'Cliente Demo'})
-        if criado:
-            cliente.set_password('cliente123')
-            cliente.save()
-
-        if not cliente.pedidos.exists():
+        if not Pedido.objects.exists():
             produto = Produto.objects.get(descricao=PRODUTOS[1][0])
-            pedido = Pedido.objects.create(
-                cliente=cliente, nome='Cliente Demo', endereco='Rua de Exemplo, 100',
-                pagamento='pix', total=produto.valor * 2,
-            )
-            pedido.itens.create(produto=produto, quantidade=2, valor=produto.valor)
+            compra = Pedido.objects.create(nome='Cliente Demo', pagamento='pix', total=produto.valor * 2)
+            compra.itens.create(produto=produto, quantidade=2, valor=produto.valor)
 
-        self.stdout.write(self.style.SUCCESS('Dados de demonstração prontos. Cliente: cliente / cliente123'))
+        self.stdout.write(self.style.SUCCESS('Dados de demonstração prontos.'))

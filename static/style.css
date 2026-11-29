@@ -120,6 +120,30 @@ header {
     margin-top: 20px;
 }
 
+/* Linha de item no registro de compra: produto e quantidade lado a lado */
+.item-compra {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 15px;
+    border: none;
+    min-width: 0;
+}
+
+.item-compra legend {
+    margin-top: 20px;
+    color: #64748b;
+    font-size: 0.85rem;
+}
+
+.item-compra .form-group {
+    flex: 1 1 120px;
+    margin-top: 0;
+}
+
+.item-compra .form-group:first-of-type {
+    flex: 3 1 240px;
+}
+
 .lista {
     padding-left: 20px;
 }

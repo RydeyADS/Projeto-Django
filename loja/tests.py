@@ -24,48 +24,63 @@ class LojaTestCase(TestCase):
     def entrar_como_equipe(self):
         self.client.force_login(User.objects.create_user('equipe', is_staff=True))
 
-    def entrar_como_cliente(self):
-        cliente = User.objects.create_user('comum')
-        self.client.force_login(cliente)
-        return cliente
 
-
-class ProdutoTests(LojaTestCase):
+class AcessoTests(LojaTestCase):
     def setUp(self):
         super().setUp()
-        self.dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '120.00'}
-        self.urls_restritas = [
+        produto, categoria = [self.produto.pk], [self.categoria.pk]
+        self.urls = [
+            reverse('listar-produtos'),
+            reverse('detalhar-produto', args=produto),
             reverse('adicionar-produto'),
-            reverse('editar-produto', args=[self.produto.pk]),
-            reverse('excluir-produto', args=[self.produto.pk]),
-            reverse('adicionar-categoria'),
-            reverse('editar-categoria', args=[self.categoria.pk]),
-            reverse('excluir-categoria', args=[self.categoria.pk]),
+            reverse('editar-produto', args=produto),
+            reverse('excluir-produto', args=produto),
             reverse('listar-categorias'),
+            reverse('adicionar-categoria'),
+            reverse('editar-categoria', args=categoria),
+            reverse('excluir-categoria', args=categoria),
+            reverse('listar-compras'),
+            reverse('registrar-compra'),
             reverse('painel'),
         ]
 
-    def test_visitante_ve_lista_e_detalhes(self):
-        self.assertContains(self.client.get(reverse('listar-produtos')), 'R$ 49,90')
-        detalhes = self.client.get(reverse('detalhar-produto', args=[self.produto.pk]))
-        self.assertContains(detalhes, 'Entre para comprar')
+    def assert_bloqueado(self):
+        dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '1', 'nome': 'Nova'}
+        for url in self.urls:
+            for resposta in (self.client.get(url), self.client.post(url, dados)):
+                self.assertRedirects(resposta, f"{reverse('acessar')}?next={url}")
+        self.assertEqual(list(Produto.objects.values_list('descricao', flat=True)), ['Mouse'])
+        self.assertEqual(list(Categoria.objects.values_list('nome', flat=True)), ['Informática'])
 
-    def test_cartao_compra_conforme_usuario_e_estoque(self):
-        lista = reverse('listar-produtos')
-        adicionar = reverse('adicionar-ao-carrinho', args=[self.produto.pk])
-        detalhes = reverse('detalhar-produto', args=[self.produto.pk])
+    def test_visitante_nao_acessa(self):
+        self.assert_bloqueado()
 
-        visitante = self.client.get(lista)
-        self.assertContains(visitante, f"{reverse('acessar')}?next={detalhes}")
-        self.assertNotContains(visitante, adicionar)
+    def test_conta_fora_da_equipe_nao_acessa(self):
+        self.client.force_login(User.objects.create_user('comum'))
+        self.assert_bloqueado()
 
-        self.entrar_como_cliente()
-        self.assertContains(self.client.get(lista), adicionar)
+    def test_equipe_acessa_tudo(self):
+        self.entrar_como_equipe()
+        for url in self.urls:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        # GET na exclusão só pede confirmação
+        self.assertTrue(Produto.objects.filter(pk=self.produto.pk).exists())
 
-        Produto.objects.update(quantidade=0)
-        esgotado = self.client.get(lista)
-        self.assertContains(esgotado, 'Produto sem estoque')
-        self.assertNotContains(esgotado, adicionar)
+    def test_carrinho_nao_existe_mais(self):
+        self.assertEqual(self.client.get('/carrinho/').status_code, 404)
+
+
+class ProdutoTests(LojaTestCase):
+    dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '120.00'}
+
+    def setUp(self):
+        super().setUp()
+        self.entrar_como_equipe()
+
+    def test_lista_em_cartoes(self):
+        resposta = self.client.get(reverse('listar-produtos'))
+        self.assertContains(resposta, 'R$ 49,90')
+        self.assertContains(resposta, reverse('editar-produto', args=[self.produto.pk]))
 
     def test_produto_inexistente_da_404(self):
         self.assertEqual(self.client.get(reverse('detalhar-produto', args=[999])).status_code, 404)
@@ -81,27 +96,7 @@ class ProdutoTests(LojaTestCase):
         resposta = self.client.get(reverse('detalhar-produto', args=[self.produto.pk]))
         self.assertEqual(list(resposta.context['relacionados']), [irmao])
 
-    def assert_bloqueado(self):
-        for url in self.urls_restritas:
-            resposta = self.client.post(url, self.dados | {'nome': 'Nova'})
-            self.assertRedirects(resposta, f"{reverse('acessar')}?next={url}")
-        self.assertEqual(list(Produto.objects.values_list('descricao', flat=True)), ['Mouse'])
-        self.assertEqual(list(Categoria.objects.values_list('nome', flat=True)), ['Informática'])
-
-    def test_visitante_nao_altera(self):
-        self.assert_bloqueado()
-
-    def test_usuario_comum_nao_altera(self):
-        self.entrar_como_cliente()
-        self.assert_bloqueado()
-
-    def test_equipe_cadastra_edita_e_exclui(self):
-        self.entrar_como_equipe()
-        for url in self.urls_restritas:
-            self.assertEqual(self.client.get(url).status_code, 200)
-        # GET na exclusão só pede confirmação
-        self.assertTrue(Produto.objects.filter(pk=self.produto.pk).exists())
-
+    def test_cadastra_edita_e_exclui(self):
         self.client.post(reverse('adicionar-produto'), self.dados)
         self.assertTrue(Produto.objects.filter(descricao='Teclado').exists())
 
@@ -113,7 +108,6 @@ class ProdutoTests(LojaTestCase):
         self.assertFalse(Produto.objects.filter(pk=self.produto.pk).exists())
 
     def test_categoria_cadastra_edita_e_protege(self):
-        self.entrar_como_equipe()
         self.client.post(reverse('adicionar-categoria'), {'nome': 'Casa'})
         nova = Categoria.objects.get(nome='Casa')
         self.client.post(reverse('editar-categoria', args=[nova.pk]), {'nome': 'Cozinha'})
@@ -125,7 +119,6 @@ class ProdutoTests(LojaTestCase):
         self.assertTrue(Categoria.objects.filter(pk=self.categoria.pk).exists())
 
     def test_rejeita_valores_negativos(self):
-        self.entrar_como_equipe()
         resposta = self.client.post(reverse('adicionar-produto'), self.dados | {'quantidade': -1, 'valor': '-1'})
         self.assertEqual(set(resposta.context['form'].errors), {'quantidade', 'valor'})
         self.assertEqual(Produto.objects.count(), 1)
@@ -133,7 +126,6 @@ class ProdutoTests(LojaTestCase):
     def test_envio_de_imagem(self):
         pasta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, pasta)
-        self.entrar_como_equipe()
         arquivo = io.BytesIO()
         Image.new('RGB', (2, 2)).save(arquivo, 'PNG')
         with override_settings(MEDIA_ROOT=pasta):
@@ -147,88 +139,81 @@ class ProdutoTests(LojaTestCase):
             self.assertContains(self.client.get(reverse('listar-produtos')), produto.imagem.url)
 
 
-class CarrinhoTests(LojaTestCase):
-    dados = {'nome': 'Maria', 'endereco': 'Rua A, 1', 'pagamento': 'pix'}
+class CompraTests(LojaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.outro = Produto.objects.create(descricao='Zip', quantidade=5, valor=Decimal('1.00'))
+        self.entrar_como_equipe()
 
-    def adicionar(self):
-        return self.client.post(reverse('adicionar-ao-carrinho', args=[self.produto.pk]))
+    def registrar(self, *itens, **campos):
+        """Envia o formulário como o navegador: 5 linhas, as não usadas em branco."""
+        dados = {'nome': 'Maria', 'pagamento': 'pix'} | campos
+        dados |= {'itens-TOTAL_FORMS': 5, 'itens-INITIAL_FORMS': 0, 'itens-MIN_NUM_FORMS': 1, 'itens-MAX_NUM_FORMS': 5}
+        for indice in range(5):
+            produto, quantidade = itens[indice] if indice < len(itens) else ('', '')
+            dados[f'itens-{indice}-produto'] = getattr(produto, 'pk', produto)
+            dados[f'itens-{indice}-quantidade'] = quantidade
+        return self.client.post(reverse('registrar-compra'), dados)
 
-    def carrinho(self):
-        return self.client.session.get('carrinho', {})
+    def assert_nada_gravado(self):
+        self.assertFalse(Pedido.objects.exists())
+        self.assertEqual(
+            list(Produto.objects.values_list('descricao', 'quantidade')), [('Mouse', 10), ('Zip', 5)]
+        )
 
-    def test_visitante_precisa_entrar(self):
-        url = reverse('carrinho')
-        self.assertRedirects(self.client.get(url), f"{reverse('acessar')}?next={url}")
+    def test_listas_em_portugues(self):
+        resposta = self.client.get(reverse('registrar-compra'))
+        self.assertContains(resposta, 'Selecione uma opção')
+        self.assertNotContains(resposta, 'Select an option')
 
-    def test_adiciona_mostra_total_e_remove(self):
-        self.entrar_como_cliente()
-        self.adicionar()
-        self.adicionar()
-        resposta = self.client.get(reverse('carrinho'))
-        self.assertContains(resposta, 'Carrinho (2)')
-        self.assertEqual(resposta.context['total'], Decimal('99.80'))
-        self.client.post(reverse('remover-do-carrinho', args=[self.produto.pk]))
-        self.assertEqual(self.carrinho(), {})
+    def test_registra_baixa_estoque_e_lista(self):
+        self.assertRedirects(self.registrar((self.produto, 2), (self.outro, 3)), reverse('listar-compras'))
 
-    def test_nao_passa_do_estoque(self):
-        Produto.objects.update(quantidade=1)
-        self.entrar_como_cliente()
-        self.adicionar()
-        self.adicionar()
-        self.assertEqual(self.carrinho(), {str(self.produto.pk): 1})
-
-    def test_compra_cria_pedido_e_baixa_estoque(self):
-        cliente = self.entrar_como_cliente()
-        self.adicionar()
-        self.adicionar()
-        self.assertEqual(self.client.get(reverse('finalizar-compra')).status_code, 200)
-        self.client.post(reverse('finalizar-compra'), self.dados)
-
-        pedido = Pedido.objects.get()
-        self.assertEqual((pedido.cliente, pedido.total), (cliente, Decimal('99.80')))
-        self.assertEqual(pedido.itens.get().quantidade, 2)
+        compra = Pedido.objects.get()
+        self.assertEqual((compra.nome, compra.total), ('Maria', Decimal('102.80')))
+        self.assertEqual(compra.itens.count(), 2)
         self.produto.refresh_from_db()
-        self.assertEqual(self.produto.quantidade, 8)
-        self.assertEqual(self.carrinho(), {})
+        self.outro.refresh_from_db()
+        self.assertEqual((self.produto.quantidade, self.outro.quantidade), (8, 2))
+        self.assertContains(self.client.get(reverse('listar-compras')), '2x Mouse')
+
+    def test_preco_novo_nao_muda_compra_antiga(self):
+        self.registrar((self.produto, 1))
+        Produto.objects.update(valor=Decimal('99.00'))
+        self.assertEqual(Pedido.objects.get().itens.get().valor, Decimal('49.90'))
 
     def test_estoque_insuficiente_nao_grava_nada(self):
-        outro = Produto.objects.create(descricao='Zip', quantidade=5, valor=1)
-        self.entrar_como_cliente()
-        self.client.post(reverse('adicionar-ao-carrinho', args=[outro.pk]))
-        self.adicionar()
-        Produto.objects.filter(pk=outro.pk).update(quantidade=0)  # vendido por outra pessoa
-        self.client.post(reverse('finalizar-compra'), self.dados)
+        resposta = self.registrar((self.produto, 2), (self.outro, 6))
+        self.assertContains(resposta, 'Estoque insuficiente')
+        self.assert_nada_gravado()
 
-        self.assertFalse(Pedido.objects.exists())
-        self.produto.refresh_from_db()
-        self.assertEqual(self.produto.quantidade, 10)
+    def test_mesmo_produto_em_duas_linhas_soma_no_estoque(self):
+        resposta = self.registrar((self.outro, 3), (self.outro, 3))
+        self.assertContains(resposta, 'Estoque insuficiente')
+        self.assert_nada_gravado()
 
-    def test_dados_invalidos_ou_carrinho_vazio(self):
-        self.entrar_como_cliente()
-        self.assertRedirects(self.client.post(reverse('finalizar-compra'), self.dados), reverse('carrinho'))
-        self.adicionar()
-        resposta = self.client.post(reverse('finalizar-compra'), self.dados | {'pagamento': 'fiado'})
-        self.assertIn('pagamento', resposta.context['form'].errors)
-        self.assertFalse(Pedido.objects.exists())
+    def test_dados_invalidos_nao_gravam(self):
+        envios = [
+            self.registrar(),  # sem itens
+            self.registrar((self.produto, 0)),
+            self.registrar((self.produto, '')),
+            self.registrar((self.produto, 1), nome=''),
+            self.registrar((self.produto, 1), pagamento='fiado'),
+        ]
+        for resposta in envios:
+            self.assertEqual(resposta.status_code, 200)
+        self.assert_nada_gravado()
 
     def test_produto_vendido_nao_pode_ser_excluido(self):
-        self.entrar_como_cliente()
-        self.adicionar()
-        self.client.post(reverse('finalizar-compra'), self.dados)
-        self.entrar_como_equipe()
+        self.registrar((self.produto, 1))
         self.client.post(reverse('excluir-produto', args=[self.produto.pk]))
         self.assertTrue(Produto.objects.filter(pk=self.produto.pk).exists())
 
     def test_painel_soma_vendas(self):
-        self.entrar_como_cliente()
-        self.adicionar()
-        self.adicionar()
-        self.client.post(reverse('finalizar-compra'), self.dados)
-        self.entrar_como_equipe()
+        self.registrar((self.produto, 2))
         contexto = self.client.get(reverse('painel')).context
         self.assertEqual(contexto['dia'], {'quantidade': 1, 'total': Decimal('99.80')})
         self.assertEqual(contexto['ticket_medio'], Decimal('99.80'))
-        self.assertEqual(contexto['clientes'], 1)
         self.assertEqual(contexto['mais_vendidos'][0]['vendidos'], 2)
         self.assertEqual(contexto['mais_vendidos'][0]['receita'], Decimal('99.80'))
         self.assertEqual(contexto['semana'][-1]['quantidade'], 1)
@@ -250,4 +235,4 @@ class PopularTests(TestCase):
             self.assertEqual(sorted(p.imagem.name for p in Produto.objects.all()), imagens)
             self.assertEqual(len(os.listdir(os.path.join(pasta, 'produtos'))), 6)
         self.assertEqual((Produto.objects.count(), Categoria.objects.count(), Pedido.objects.count()), (6, 3, 1))
-        self.assertTrue(self.client.login(username='cliente', password='cliente123'))
+        self.assertFalse(User.objects.exists())

@@ -2,16 +2,15 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Count, DecimalField, F, ProtectedError, Sum
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 
-from .forms import CategoriaForm, PedidoForm, ProdutoForm
+from .forms import CategoriaForm, ItensFormSet, PedidoForm, ProdutoForm
 from .models import Categoria, ItemPedido, Pedido, Produto
 
+# Sistema de gestão: todas as páginas da loja são só para a equipe
 somente_equipe = staff_member_required(login_url='acessar')
 
 
@@ -38,6 +37,7 @@ def _excluir(request, objeto, destino):
 
 # Produtos
 
+@somente_equipe
 def listar_produtos(request):
     busca = request.GET.get('q', '').strip()
     produtos = Produto.objects.select_related('categoria')
@@ -46,6 +46,7 @@ def listar_produtos(request):
     return render(request, 'loja/produtos.html', {'produtos': produtos, 'busca': busca})
 
 
+@somente_equipe
 def detalhar_produto(request, id):
     produto = get_object_or_404(Produto, pk=id)
     relacionados = []
@@ -98,66 +99,26 @@ def excluir_categoria(request, id):
     return _excluir(request, get_object_or_404(Categoria, pk=id), 'listar-categorias')
 
 
-# Carrinho (guardado na sessão como {id do produto: quantidade})
+# Compras
 
-def _itens_do_carrinho(request):
-    carrinho = request.session.get('carrinho', {})
-    itens = [
-        {'produto': p, 'quantidade': carrinho[str(p.pk)], 'subtotal': p.valor * carrinho[str(p.pk)]}
-        for p in Produto.objects.filter(pk__in=carrinho)
-    ]
-    # Descarta do carrinho produtos que foram excluídos
-    if len(itens) != len(carrinho):
-        request.session['carrinho'] = {str(i['produto'].pk): i['quantidade'] for i in itens}
-    return itens, sum(i['subtotal'] for i in itens)
+@somente_equipe
+def listar_compras(request):
+    compras = Pedido.objects.prefetch_related('itens__produto')
+    return render(request, 'loja/compras.html', {'compras': compras})
 
 
-@login_required
-def ver_carrinho(request):
-    itens, total = _itens_do_carrinho(request)
-    return render(request, 'loja/carrinho.html', {'itens': itens, 'total': total})
-
-
-@login_required
-def adicionar_ao_carrinho(request, id):
-    produto = get_object_or_404(Produto, pk=id)
-    if request.method == 'POST':
-        carrinho = request.session.get('carrinho', {})
-        quantidade = carrinho.get(str(id), 0) + 1
-        if quantidade > produto.quantidade:
-            messages.error(request, f'Não há mais unidades de "{produto}" em estoque.')
-        else:
-            carrinho[str(id)] = quantidade
-            request.session['carrinho'] = carrinho
-            messages.success(request, f'"{produto}" adicionado ao carrinho.')
-    return redirect('carrinho')
-
-
-@login_required
-def remover_do_carrinho(request, id):
-    if request.method == 'POST':
-        carrinho = request.session.get('carrinho', {})
-        carrinho.pop(str(id), None)
-        request.session['carrinho'] = carrinho
-        messages.success(request, 'Produto removido do carrinho.')
-    return redirect('carrinho')
-
-
-@login_required
-def finalizar_compra(request):
-    itens, total = _itens_do_carrinho(request)
-    if not itens:
-        messages.error(request, 'Seu carrinho está vazio.')
-        return redirect('carrinho')
-
-    form = PedidoForm(request.POST or None, initial={'nome': request.user.first_name})
-    if request.method == 'POST' and form.is_valid():
+@somente_equipe
+def registrar_compra(request):
+    form = PedidoForm(request.POST or None)
+    itens = ItensFormSet(request.POST or None)
+    if request.method == 'POST' and all([form.is_valid(), itens.is_valid()]):
+        # Linhas deixadas em branco chegam como dicionários vazios
+        escolhidos = [item for item in itens.cleaned_data if item]
         with transaction.atomic():
-            pedido = form.save(commit=False)
-            pedido.cliente = request.user
-            pedido.total = total
-            pedido.save()
-            for item in itens:
+            compra = form.save(commit=False)
+            compra.total = sum(item['produto'].valor * item['quantidade'] for item in escolhidos)
+            compra.save()
+            for item in escolhidos:
                 produto, quantidade = item['produto'], item['quantidade']
                 # Só baixa o estoque se ainda houver unidades suficientes
                 baixou = Produto.objects.filter(pk=produto.pk, quantidade__gte=quantidade).update(
@@ -165,18 +126,14 @@ def finalizar_compra(request):
                 )
                 if not baixou:
                     transaction.set_rollback(True)
-                    messages.error(request, f'Estoque insuficiente de "{produto}".')
-                    return redirect('carrinho')
-                pedido.itens.create(produto=produto, quantidade=quantidade, valor=produto.valor)
-        request.session['carrinho'] = {}
-        messages.success(
-            request,
-            f'Pedido #{pedido.pk} registrado. Compra de demonstração: nenhum pagamento foi processado.',
-        )
-        return redirect('listar-produtos')
+                    form.add_error(None, f'Estoque insuficiente de "{produto}".')
+                    break
+                compra.itens.create(produto=produto, quantidade=quantidade, valor=produto.valor)
+            else:
+                messages.success(request, f'Compra #{compra.pk} registrada com sucesso.')
+                return redirect('listar-compras')
 
-    contexto = {'form': form, 'itens': itens, 'total': total}
-    return render(request, 'loja/finalizar-compra.html', contexto)
+    return render(request, 'loja/registrar-compra.html', {'form': form, 'itens': itens})
 
 
 # Painel de vendas
@@ -202,10 +159,9 @@ def painel(request):
         'dia': _vendas(criado_em__date=hoje),
         'mes': mes,
         'ticket_medio': mes['total'] / mes['quantidade'] if mes['quantidade'] else 0,
-        'clientes': User.objects.filter(is_staff=False).count(),
         'produtos': Produto.objects.count(),
         'mais_vendidos': mais_vendidos,
         'semana': [{'data': data, **_vendas(criado_em__date=data)} for data in semana],
-        'ultimos': Pedido.objects.select_related('cliente')[:5],
+        'ultimas': Pedido.objects.all()[:5],
     }
     return render(request, 'loja/painel.html', contexto)

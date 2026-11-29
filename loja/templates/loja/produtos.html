@@ -7,9 +7,7 @@
                 <h2>Produtos</h2>
                 <p class="subtitulo">Produtos cadastrados na loja</p>
             </div>
-            {% if user.is_staff %}
-                <a href="{% url "adicionar-produto" %}" class="btn-primary">+ Novo Produto</a>
-            {% endif %}
+            <a href="{% url "adicionar-produto" %}" class="btn-primary">+ Novo Produto</a>
         </div>
 
         <form method="GET" class="busca" role="search">
@@ -35,7 +33,7 @@
 
                         <div class="form-actions">
                             <a href="{% url "detalhar-produto" produto.pk %}" class="btn-secondary">Detalhes</a>
-                            {% include "loja/botao-comprar.html" with rotulo="Comprar" %}
+                            <a href="{% url "editar-produto" produto.pk %}" class="btn-primary">Editar</a>
                         </div>
                     </div>
                 </article>

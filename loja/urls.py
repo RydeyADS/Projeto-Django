@@ -13,10 +13,8 @@ urlpatterns = [
     path('categorias/<int:id>/editar/', views.editar_categoria, name='editar-categoria'),
     path('categorias/<int:id>/excluir/', views.excluir_categoria, name='excluir-categoria'),
 
-    path('carrinho/', views.ver_carrinho, name='carrinho'),
-    path('carrinho/adicionar/<int:id>/', views.adicionar_ao_carrinho, name='adicionar-ao-carrinho'),
-    path('carrinho/remover/<int:id>/', views.remover_do_carrinho, name='remover-do-carrinho'),
-    path('carrinho/finalizar/', views.finalizar_compra, name='finalizar-compra'),
+    path('compras/', views.listar_compras, name='listar-compras'),
+    path('compras/registrar/', views.registrar_compra, name='registrar-compra'),
 
     path('painel/', views.painel, name='painel'),
 ]
