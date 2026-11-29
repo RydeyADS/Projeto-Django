@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <h2>Trocar senha</h2>
+        <p class="subtitulo">Informe a senha atual e escolha uma nova.</p>
+
+        <form action="" method="POST">
+            {% csrf_token %}
+            {% include "campos-formulario.html" %}
+
+            <div class="form-actions">
+                <button class="btn-primary" type="submit">Trocar senha</button>
+                <a href="{% url "caixa" %}" class="btn-secondary">Voltar</a>
+            </div>
+        </form>
+    </section>
+{% endblock conteudo %}

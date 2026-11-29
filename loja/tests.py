@@ -104,7 +104,10 @@ class AcessoTests(LojaTestCase):
     def test_administrador_acessa_tudo(self):
         self.entrar_como_admin()
         for url in self.urls_operador + self.urls_admin + [reverse('listar-produtos')]:
-            self.assertEqual(self.client.get(url).status_code, 200, url)
+            resposta = self.client.get(url)
+            self.assertEqual(resposta.status_code, 200, url)
+            # Nenhuma página protegida pode ficar guardada no navegador
+            self.assertIn('no-store', resposta['Cache-Control'], url)
         # GET na exclusão só pede confirmação
         self.assertTrue(Produto.objects.filter(pk=self.produto.pk).exists())
 
