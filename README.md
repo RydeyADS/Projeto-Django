@@ -26,11 +26,13 @@ Cria categorias, produtos com imagem e uma compra. Funciona apenas com `DEBUG=Tr
 
 Todo o sistema é restrito a contas da equipe (`is_staff`). Não há cadastro público: novas contas são criadas com `createsuperuser` ou em `/admin/`, marcando **Membro da equipe**.
 
-| Ação | Equipe | Administrador (superusuário) |
+| Ação | Operador (`is_staff`) | Administrador (superusuário) |
 |---|---|---|
-| Produtos, categorias, painel e consultas | Sim | Sim |
-| Abrir e fechar o caixa, registrar compra, suprimento | Sim | Sim |
-| Sangria e cancelamento de compra | Não | Sim |
+| Abrir e fechar o caixa | Sim | Sim |
+| Registrar compra, suprimento, sangria e cancelamento | Não | Sim |
+| Produtos, categorias, compras, comprovantes, histórico e painel | Não | Sim |
+
+O operador vê o caixa atual (valor inicial, dinheiro esperado e totais por forma de pagamento) e, ao fechar, o resultado da conferência.
 
 ## Caixa
 
