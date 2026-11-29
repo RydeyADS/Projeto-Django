@@ -12,7 +12,7 @@
                     {% endif %}
                 {% else %}
                     <h2>Caixa fechado</h2>
-                    <p class="subtitulo">Abra o caixa para começar a registrar compras.</p>
+                    <p class="subtitulo">As compras só podem ser registradas com o caixa aberto.</p>
                 {% endif %}
             </div>
             {% if not caixa %}
@@ -53,9 +53,9 @@
 
             {% if caixa.aberto %}
                 <div class="form-actions acoes-caixa">
-                    <a href="{% url "registrar-compra" %}" class="btn-primary">+ Registrar Compra</a>
-                    <a href="{% url "suprimento" %}" class="btn-secondary">Suprimento</a>
                     {% if user.is_superuser %}
+                        <a href="{% url "registrar-compra" %}" class="btn-primary">+ Registrar Compra</a>
+                        <a href="{% url "suprimento" %}" class="btn-secondary">Suprimento</a>
                         <a href="{% url "sangria" %}" class="btn-secondary">Sangria</a>
                     {% endif %}
                     <a href="{% url "fechar-caixa" %}" class="btn-perigo">Fechar Caixa</a>
@@ -80,7 +80,9 @@
                 </table>
             </div>
         </section>
+    {% endif %}
 
+    {% if caixa and user.is_superuser %}
         <section class="card-painel espaco">
             <h3>Suprimentos e sangrias</h3>
             <div class="tabela-container">
@@ -127,7 +129,7 @@
         </section>
     {% endif %}
 
-    {% if historico is not None %}
+    {% if historico is not None and user.is_superuser %}
         <section class="card-painel espaco">
             <h3>Caixas anteriores</h3>
             <div class="tabela-container">

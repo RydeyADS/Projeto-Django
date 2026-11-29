@@ -134,7 +134,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 # Login e logout
 LOGIN_URL = 'acessar'
-LOGIN_REDIRECT_URL = 'listar-produtos'
+LOGIN_REDIRECT_URL = 'caixa'  # única página que operador e administrador abrem
 LOGOUT_REDIRECT_URL = 'acessar'
 
 
