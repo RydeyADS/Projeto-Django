@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <div class="header-secao">
+            <div>
+                <h2>Categorias</h2>
+                <p class="subtitulo">Organize os produtos da loja</p>
+            </div>
+            <a href="{% url "adicionar-categoria" %}" class="btn-primary">+ Nova Categoria</a>
+        </div>
+
+        <div class="tabela-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nome</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for categoria in categorias %}
+                        <tr>
+                            <td>{{ categoria.nome }}</td>
+                            <td>
+                                <a href="{% url "editar-categoria" categoria.pk %}" class="btn-detalhes">Editar</a>
+                                <a href="{% url "excluir-categoria" categoria.pk %}" class="btn-detalhes">Excluir</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="2">Não há categorias cadastradas.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock conteudo %}

@@ -5,10 +5,21 @@
         <div class="header-secao">
             <div>
                 <h2>{{ produto.descricao }}</h2>
-                <p class="subtitulo">Detalhes do produto</p>
+                <p class="subtitulo">{{ produto.categoria|default:"Sem categoria" }}</p>
             </div>
             <a href="{% url "listar-produtos" %}" class="btn-secondary">Voltar para Produtos</a>
         </div>
+
+        {% if produto.imagem %}
+            <img src="{{ produto.imagem.url }}" alt="{{ produto.descricao }}" class="foto">
+        {% endif %}
+
+        {% if produto.detalhes %}
+            <div class="descricao-box">
+                <strong>Detalhes:</strong>
+                <p>{{ produto.detalhes|linebreaksbr }}</p>
+            </div>
+        {% endif %}
 
         <div class="descricao-box">
             <strong>Quantidade em estoque:</strong>
@@ -20,11 +31,33 @@
             <p>R$ {{ produto.valor }}</p>
         </div>
 
-        {% if user.is_staff %}
-            <div class="form-actions">
-                <a href="{% url "editar-produto" produto.pk %}" class="btn-primary">Editar</a>
+        <div class="form-actions">
+            {% if not produto.quantidade %}
+                <p class="subtitulo">Produto sem estoque.</p>
+            {% elif user.is_authenticated %}
+                <form action="{% url "adicionar-ao-carrinho" produto.pk %}" method="POST">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-primary">Adicionar ao carrinho</button>
+                </form>
+            {% else %}
+                <a href="{% url "acessar" %}?next={{ request.path }}" class="btn-primary">Entre para comprar</a>
+            {% endif %}
+
+            {% if user.is_staff %}
+                <a href="{% url "editar-produto" produto.pk %}" class="btn-secondary">Editar</a>
                 <a href="{% url "excluir-produto" produto.pk %}" class="btn-perigo">Excluir</a>
-            </div>
-        {% endif %}
+            {% endif %}
+        </div>
     </section>
+
+    {% if relacionados %}
+        <section class="card-painel espaco">
+            <h3>Produtos relacionados</h3>
+            <ul class="lista">
+                {% for outro in relacionados %}
+                    <li><a href="{% url "detalhar-produto" outro.pk %}">{{ outro.descricao }}</a> — R$ {{ outro.valor }}</li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
 {% endblock conteudo %}

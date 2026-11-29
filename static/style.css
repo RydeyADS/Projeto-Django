@@ -25,8 +25,9 @@ header {
     align-items: center;
     max-width: 1000px;
     margin: 0 auto;
-    padding: 0 20px;
-    height: 60px;
+    padding: 8px 20px;
+    min-height: 60px;
+    flex-wrap: wrap;
 }
 
 .logo,
@@ -39,8 +40,52 @@ header {
 
 .nav-links {
     display: flex;
+    flex-wrap: wrap;
     list-style: none;
-    gap: 15px;
+    gap: 5px;
+}
+
+/* Loja: busca, imagens, listas e painel */
+.busca {
+    display: flex;
+    gap: 8px;
+}
+
+.busca input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.miniatura {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.foto {
+    max-width: 100%;
+    max-height: 320px;
+    border-radius: 6px;
+}
+
+.espaco {
+    margin-top: 20px;
+}
+
+.lista {
+    padding-left: 20px;
+}
+
+.metricas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0 15px;
 }
 
 .nav-links a,
@@ -57,6 +102,14 @@ header {
     background: none;
     cursor: pointer;
     transition: background-color 0.2s, color 0.2s;
+}
+
+/* E-mails longos não podem estourar o menu no celular */
+.nav-links button {
+    max-width: 45vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .nav-links a:hover,
