@@ -34,6 +34,15 @@ Todo o sistema é restrito a contas da equipe (`is_staff`). Não há cadastro p�
 
 O operador vê o caixa atual (valor inicial, dinheiro esperado e totais por forma de pagamento) e, ao fechar, o resultado da conferência.
 
+## Segurança da conta
+
+- **Tentativas de login:** após 5 erros, o usuário fica bloqueado por 15 minutos naquele computador, na loja e no `/admin/`. A contagem fica na memória e zera ao reiniciar o servidor.
+- **Sessão:** termina ao fechar o navegador ou após 30 minutos sem uso. Um formulário parado por mais tempo que isso precisa ser preenchido de novo. Alguns navegadores restauram a sessão ao reabrir; em computador compartilhado, use **Sair**.
+- **Senha:** cada conta troca a sua em **Trocar senha**, no menu.
+- **Cópias no navegador:** as páginas protegidas não são guardadas em cache.
+
+Antes de publicar na internet ainda é preciso desligar `DEBUG`, definir `SECRET_KEY` e `ALLOWED_HOSTS` e exigir HTTPS.
+
 ## Caixa
 
 1. **Abrir:** informe o dinheiro de troco. Há um único caixa aberto por vez, e sem ele não se registra compra.

@@ -132,6 +132,12 @@ MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 
+# Sessão: termina ao fechar o navegador ou após 30 minutos sem uso
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True  # cada página aberta reinicia os 30 minutos
+
+
 # Login e logout
 LOGIN_URL = 'acessar'
 LOGIN_REDIRECT_URL = 'caixa'  # única página que operador e administrador abrem

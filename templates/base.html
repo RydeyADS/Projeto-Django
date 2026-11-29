@@ -28,6 +28,7 @@
                     <li><a href="{% url "painel" %}">Painel</a></li>
                 {% endif %}
                 {% if user.is_authenticated %}
+                    <li><a href="{% url "trocar-senha" %}">Trocar senha</a></li>
                     <li>
                         <form action="{% url "sair" %}" method="POST">
                             {% csrf_token %}

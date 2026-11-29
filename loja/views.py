@@ -26,8 +26,10 @@ from .forms import (
 )
 from .models import Caixa, Categoria, ItemPedido, Movimento, Pedido, Produto
 
-# Equipe (operador ou administrador): só ver, abrir e fechar o caixa
-somente_equipe = staff_member_required(login_url='acessar')
+def somente_equipe(view):
+    """Operador ou administrador: ver, abrir e fechar o caixa."""
+    # never_cache: o navegador não guarda cópia das páginas, e voltar à venda gera uma chave nova
+    return staff_member_required(never_cache(view), login_url='acessar')
 
 
 def somente_admin(view):
@@ -175,7 +177,6 @@ def _ja_registrada(request, compra):
 
 
 @somente_admin
-@never_cache  # voltar à tela depois de vender gera uma chave nova
 def registrar_compra(request):
     atual = _caixa_aberto()
     if not atual:
