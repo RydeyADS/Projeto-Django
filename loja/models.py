@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
@@ -39,13 +42,109 @@ class Produto(models.Model):
         return self.descricao
 
 
+class Caixa(models.Model):
+    aberto = models.BooleanField(default=True)
+    aberto_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    aberto_em = models.DateTimeField(auto_now_add=True)
+    valor_inicial = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)], verbose_name='Valor inicial (troco)'
+    )
+    fechado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+'
+    )
+    fechado_em = models.DateTimeField(null=True, blank=True)
+    # Gravados no fechamento: o histórico não é recalculado depois
+    valor_esperado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    valor_contado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    observacao = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['-aberto_em']
+        constraints = [
+            # Caixa único: o banco impede dois abertos ao mesmo tempo
+            models.UniqueConstraint(fields=['aberto'], condition=models.Q(aberto=True), name='um_caixa_aberto'),
+        ]
+
+    def __str__(self):
+        return f'Caixa #{self.pk}'
+
+    def vendas(self):
+        return self.compras.filter(cancelada_em__isnull=True)
+
+    def totais_por_pagamento(self):
+        linhas = (
+            self.vendas()
+            .values('pagamento')
+            .annotate(quantidade=models.Count('id'), total=models.Sum('total'))
+            .order_by('pagamento')
+        )
+        return [{**linha, 'nome': Pedido.PAGAMENTOS[linha['pagamento']]} for linha in linhas]
+
+    def dinheiro_esperado(self):
+        """Dinheiro que deveria estar na gaveta."""
+        def soma(consulta, campo):
+            return consulta.aggregate(total=models.Sum(campo, default=0))['total']
+
+        vendas = soma(self.vendas().filter(pagamento='dinheiro'), 'total')
+        suprimentos = soma(self.movimentos.filter(tipo='suprimento'), 'valor')
+        sangrias = soma(self.movimentos.filter(tipo='sangria'), 'valor')
+        return self.valor_inicial + vendas + suprimentos - sangrias
+
+    @property
+    def diferenca(self):
+        if self.valor_contado is None:
+            return None
+        return self.valor_contado - self.valor_esperado
+
+
+class Movimento(models.Model):
+    TIPOS = {'suprimento': 'Suprimento (reforço)', 'sangria': 'Sangria (retirada)'}
+
+    caixa = models.ForeignKey(Caixa, on_delete=models.PROTECT, related_name='movimentos')
+    tipo = models.CharField(max_length=10, choices=TIPOS)
+    valor = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))], verbose_name='Valor (R$)'
+    )
+    motivo = models.CharField(max_length=200, verbose_name='Motivo')
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['criado_em']
+
+
 class Pedido(models.Model):
-    PAGAMENTOS = {'pix': 'Pix', 'cartao': 'Cartão de crédito', 'boleto': 'Boleto'}
+    PAGAMENTOS = {
+        'dinheiro': 'Dinheiro',
+        'pix': 'Pix',
+        'debito': 'Cartão de débito',
+        'cartao': 'Cartão de crédito',
+        'boleto': 'Boleto',
+    }
 
     nome = models.CharField(max_length=150, verbose_name='Nome do cliente')
     pagamento = models.CharField(max_length=10, choices=PAGAMENTOS, verbose_name='Forma de pagamento')
     total = models.DecimalField(max_digits=12, decimal_places=2)
+    valor_recebido = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Valor recebido (R$)',
+        help_text='Preencha só quando o pagamento for em dinheiro.',
+    )
     criado_em = models.DateTimeField(auto_now_add=True)
+    # Vazios nas compras anteriores à criação do caixa
+    caixa = models.ForeignKey(Caixa, on_delete=models.PROTECT, null=True, blank=True, related_name='compras')
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+'
+    )
+    # Cancelar não apaga: a compra continua no histórico
+    cancelada_em = models.DateTimeField(null=True, blank=True)
+    cancelada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+'
+    )
+    motivo_cancelamento = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ['-criado_em']
@@ -53,6 +152,17 @@ class Pedido(models.Model):
 
     def __str__(self):
         return f'Compra #{self.pk}'
+
+    @property
+    def troco(self):
+        if self.valor_recebido is None:
+            return None
+        return self.valor_recebido - self.total
+
+    @property
+    def pode_cancelar(self):
+        # Compra de caixa já fechado não muda
+        return not self.cancelada_em and (self.caixa is None or self.caixa.aberto)
 
 
 class ItemPedido(models.Model):

@@ -15,6 +15,14 @@ urlpatterns = [
 
     path('compras/', views.listar_compras, name='listar-compras'),
     path('compras/registrar/', views.registrar_compra, name='registrar-compra'),
+    path('compras/<int:id>/cancelar/', views.cancelar_compra, name='cancelar-compra'),
+
+    path('caixa/', views.ver_caixa, name='caixa'),
+    path('caixa/<int:id>/', views.ver_caixa, name='detalhar-caixa'),
+    path('caixa/abrir/', views.abrir_caixa, name='abrir-caixa'),
+    path('caixa/fechar/', views.fechar_caixa, name='fechar-caixa'),
+    path('caixa/suprimento/', views.suprimento, name='suprimento'),
+    path('caixa/sangria/', views.sangria, name='sangria'),
 
     path('painel/', views.painel, name='painel'),
 ]

@@ -26,7 +26,21 @@ Cria categorias, produtos com imagem e uma compra. Funciona apenas com `DEBUG=Tr
 
 Todo o sistema é restrito a contas da equipe (`is_staff`). Não há cadastro público: novas contas são criadas com `createsuperuser` ou em `/admin/`, marcando **Membro da equipe**.
 
-O registro de compra apenas anota a venda e baixa o estoque; nenhum pagamento é processado.
+| Ação | Equipe | Administrador (superusuário) |
+|---|---|---|
+| Produtos, categorias, painel e consultas | Sim | Sim |
+| Abrir e fechar o caixa, registrar compra, suprimento | Sim | Sim |
+| Sangria e cancelamento de compra | Não | Sim |
+
+## Caixa
+
+1. **Abrir:** informe o dinheiro de troco. Há um único caixa aberto por vez, e sem ele não se registra compra.
+2. **Vender:** em dinheiro, informe o valor recebido para o sistema calcular o troco.
+3. **Movimentar:** suprimento coloca dinheiro; sangria retira. Ambos exigem motivo.
+4. **Cancelar:** devolve o estoque e mantém a compra no histórico. Compras de um caixa já fechado não podem ser canceladas.
+5. **Fechar:** informe o dinheiro contado. O sistema compara com o esperado (inicial + vendas em dinheiro + suprimentos − sangrias).
+
+O sistema apenas registra as vendas: não processa pagamentos nem emite nota fiscal.
 
 ## Testes
 

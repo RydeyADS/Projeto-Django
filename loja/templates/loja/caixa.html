@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <div class="header-secao">
+            <div>
+                {% if caixa %}
+                    <h2>{{ caixa }} — {% if caixa.aberto %}aberto{% else %}fechado{% endif %}</h2>
+                    <p class="subtitulo">Aberto por {{ caixa.aberto_por.username }} em {{ caixa.aberto_em|date:"d/m/Y H:i" }}</p>
+                    {% if not caixa.aberto %}
+                        <p class="subtitulo">Fechado por {{ caixa.fechado_por.username }} em {{ caixa.fechado_em|date:"d/m/Y H:i" }}</p>
+                    {% endif %}
+                {% else %}
+                    <h2>Caixa fechado</h2>
+                    <p class="subtitulo">Abra o caixa para começar a registrar compras.</p>
+                {% endif %}
+            </div>
+            {% if not caixa %}
+                <a href="{% url "abrir-caixa" %}" class="btn-primary">Abrir Caixa</a>
+            {% elif historico is None %}
+                <a href="{% url "caixa" %}" class="btn-secondary">Voltar ao Caixa</a>
+            {% endif %}
+        </div>
+
+        {% if caixa %}
+            <div class="metricas">
+                <div class="descricao-box">
+                    <strong>Valor inicial</strong>
+                    <p>R$ {{ caixa.valor_inicial|floatformat:2 }}</p>
+                </div>
+                <div class="descricao-box">
+                    <strong>Dinheiro esperado</strong>
+                    <p>R$ {{ esperado|floatformat:2 }}</p>
+                </div>
+                {% if not caixa.aberto %}
+                    <div class="descricao-box">
+                        <strong>Dinheiro contado</strong>
+                        <p>R$ {{ caixa.valor_contado|floatformat:2 }}</p>
+                    </div>
+                    <div class="descricao-box">
+                        <strong>Diferença</strong>
+                        <p>
+                            R$ {{ caixa.diferenca|floatformat:2 }}
+                            {% if caixa.diferenca < 0 %}(falta){% elif caixa.diferenca > 0 %}(sobra){% else %}(conferido){% endif %}
+                        </p>
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if caixa.observacao %}
+                <p><b>Observação:</b> {{ caixa.observacao }}</p>
+            {% endif %}
+
+            {% if caixa.aberto %}
+                <div class="form-actions acoes-caixa">
+                    <a href="{% url "registrar-compra" %}" class="btn-primary">+ Registrar Compra</a>
+                    <a href="{% url "suprimento" %}" class="btn-secondary">Suprimento</a>
+                    {% if user.is_superuser %}
+                        <a href="{% url "sangria" %}" class="btn-secondary">Sangria</a>
+                    {% endif %}
+                    <a href="{% url "fechar-caixa" %}" class="btn-perigo">Fechar Caixa</a>
+                </div>
+            {% endif %}
+        {% endif %}
+    </section>
+
+    {% if caixa %}
+        <section class="card-painel espaco">
+            <h3>Vendas por forma de pagamento</h3>
+            <div class="tabela-container">
+                <table>
+                    <thead><tr><th>Pagamento</th><th>Compras</th><th>Total</th></tr></thead>
+                    <tbody>
+                        {% for linha in totais %}
+                            <tr><td>{{ linha.nome }}</td><td>{{ linha.quantidade }}</td><td>R$ {{ linha.total|floatformat:2 }}</td></tr>
+                        {% empty %}
+                            <tr><td colspan="3">Nenhuma venda neste caixa.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card-painel espaco">
+            <h3>Suprimentos e sangrias</h3>
+            <div class="tabela-container">
+                <table>
+                    <thead><tr><th>Hora</th><th>Tipo</th><th>Valor</th><th>Motivo</th><th>Quem</th></tr></thead>
+                    <tbody>
+                        {% for movimento in movimentos %}
+                            <tr>
+                                <td>{{ movimento.criado_em|date:"d/m H:i" }}</td>
+                                <td>{{ movimento.get_tipo_display }}</td>
+                                <td>R$ {{ movimento.valor }}</td>
+                                <td>{{ movimento.motivo }}</td>
+                                <td>{{ movimento.registrado_por.username }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="5">Nenhum movimento neste caixa.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card-painel espaco">
+            <h3>Compras deste caixa</h3>
+            <div class="tabela-container">
+                <table>
+                    <thead><tr><th>Compra</th><th>Hora</th><th>Cliente</th><th>Pagamento</th><th>Total</th><th>Quem</th></tr></thead>
+                    <tbody>
+                        {% for compra in compras %}
+                            <tr>
+                                <td>#{{ compra.pk }}{% if compra.cancelada_em %} <span class="cancelada">Cancelada</span>{% endif %}</td>
+                                <td>{{ compra.criado_em|date:"d/m H:i" }}</td>
+                                <td>{{ compra.nome }}</td>
+                                <td>{{ compra.get_pagamento_display }}</td>
+                                <td>{% if compra.cancelada_em %}<s>R$ {{ compra.total }}</s>{% else %}R$ {{ compra.total }}{% endif %}</td>
+                                <td>{{ compra.registrado_por.username }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">Nenhuma compra neste caixa.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if historico is not None %}
+        <section class="card-painel espaco">
+            <h3>Caixas anteriores</h3>
+            <div class="tabela-container">
+                <table>
+                    <thead><tr><th>Caixa</th><th>Fechado em</th><th>Quem fechou</th><th>Esperado</th><th>Contado</th><th>Diferença</th><th>Ações</th></tr></thead>
+                    <tbody>
+                        {% for anterior in historico %}
+                            <tr>
+                                <td>#{{ anterior.pk }}</td>
+                                <td>{{ anterior.fechado_em|date:"d/m/Y H:i" }}</td>
+                                <td>{{ anterior.fechado_por.username }}</td>
+                                <td>R$ {{ anterior.valor_esperado }}</td>
+                                <td>R$ {{ anterior.valor_contado }}</td>
+                                <td>R$ {{ anterior.diferenca|floatformat:2 }}</td>
+                                <td><a href="{% url "detalhar-caixa" anterior.pk %}" class="btn-detalhes">Detalhes</a></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7">Nenhum caixa fechado ainda.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+{% endblock conteudo %}

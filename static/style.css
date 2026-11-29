@@ -120,6 +120,21 @@ header {
     margin-top: 20px;
 }
 
+/* Caixa */
+.acoes-caixa {
+    flex-wrap: wrap;
+    margin-top: 20px;
+}
+
+.cancelada {
+    color: #b91c1c;
+    font-weight: bold;
+}
+
+.sem-quebra {
+    white-space: nowrap;
+}
+
 /* Linha de item no registro de compra: produto e quantidade lado a lado */
 .item-compra {
     display: flex;
