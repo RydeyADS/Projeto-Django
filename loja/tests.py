@@ -50,6 +50,23 @@ class ProdutoTests(LojaTestCase):
         detalhes = self.client.get(reverse('detalhar-produto', args=[self.produto.pk]))
         self.assertContains(detalhes, 'Entre para comprar')
 
+    def test_cartao_compra_conforme_usuario_e_estoque(self):
+        lista = reverse('listar-produtos')
+        adicionar = reverse('adicionar-ao-carrinho', args=[self.produto.pk])
+        detalhes = reverse('detalhar-produto', args=[self.produto.pk])
+
+        visitante = self.client.get(lista)
+        self.assertContains(visitante, f"{reverse('acessar')}?next={detalhes}")
+        self.assertNotContains(visitante, adicionar)
+
+        self.entrar_como_cliente()
+        self.assertContains(self.client.get(lista), adicionar)
+
+        Produto.objects.update(quantidade=0)
+        esgotado = self.client.get(lista)
+        self.assertContains(esgotado, 'Produto sem estoque')
+        self.assertNotContains(esgotado, adicionar)
+
     def test_produto_inexistente_da_404(self):
         self.assertEqual(self.client.get(reverse('detalhar-produto', args=[999])).status_code, 404)
 
@@ -224,7 +241,10 @@ class PopularTests(TestCase):
         with override_settings(DEBUG=True, MEDIA_ROOT=pasta):
             call_command('popular', stdout=io.StringIO())
             imagens = sorted(p.imagem.name for p in Produto.objects.all())
+            self.assertFalse(Produto.objects.filter(detalhes='').exists())
+            Produto.objects.filter(descricao='Fone Pulse').update(detalhes='Texto meu')
             call_command('popular', stdout=io.StringIO())
+            self.assertEqual(Produto.objects.get(descricao='Fone Pulse').detalhes, 'Texto meu')
             # Todos com imagem, e a segunda execução não troca nem duplica arquivos
             self.assertTrue(all(imagens))
             self.assertEqual(sorted(p.imagem.name for p in Produto.objects.all()), imagens)

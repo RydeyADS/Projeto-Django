@@ -32,16 +32,7 @@
         </div>
 
         <div class="form-actions">
-            {% if not produto.quantidade %}
-                <p class="subtitulo">Produto sem estoque.</p>
-            {% elif user.is_authenticated %}
-                <form action="{% url "adicionar-ao-carrinho" produto.pk %}" method="POST">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-primary">Adicionar ao carrinho</button>
-                </form>
-            {% else %}
-                <a href="{% url "acessar" %}?next={{ request.path }}" class="btn-primary">Entre para comprar</a>
-            {% endif %}
+            {% include "loja/botao-comprar.html" %}
 
             {% if user.is_staff %}
                 <a href="{% url "editar-produto" produto.pk %}" class="btn-secondary">Editar</a>

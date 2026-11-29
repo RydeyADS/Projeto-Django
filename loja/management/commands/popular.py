@@ -11,14 +11,20 @@ from loja.models import Categoria, Pedido, Produto
 # Imagens vindas do repositório crud-django (licença na própria pasta)
 IMAGENS = Path(__file__).resolve().parents[2] / 'seed_assets'
 
-# (descrição, categoria, quantidade, valor, imagem)
+# (descrição, categoria, quantidade, valor, imagem, detalhes)
 PRODUTOS = [
-    ('Smartphone Aurora', 'Eletrônicos', 8, '2499.00', 'smartphone-azul.jpg'),
-    ('Fone Pulse', 'Eletrônicos', 15, '399.00', 'fone-sem-fio.jpg'),
-    ('Mochila Horizonte', 'Acessórios', 10, '289.00', 'mochila-urbana.jpg'),
-    ('Relógio Atlas', 'Eletrônicos', 6, '799.00', 'relogio-inteligente.jpg'),
-    ('Caixa de Som Brisa', 'Eletrônicos', 12, '249.00', 'caixa-de-som.jpg'),
-    ('Caneca Térmica Nuvem', 'Casa', 20, '119.00', 'caneca-termica.jpg'),
+    ('Smartphone Aurora', 'Eletrônicos', 8, '2499.00', 'smartphone-azul.jpg',
+     'Smartphone fictício com acabamento azul, tela ampla e câmeras de alta resolução.'),
+    ('Fone Pulse', 'Eletrônicos', 15, '399.00', 'fone-sem-fio.jpg',
+     'Fone sem fio circum-aural com isolamento acústico e almofadas confortáveis.'),
+    ('Mochila Horizonte', 'Acessórios', 10, '289.00', 'mochila-urbana.jpg',
+     'Mochila urbana resistente com compartimentos para notebook e acessórios.'),
+    ('Relógio Atlas', 'Eletrônicos', 6, '799.00', 'relogio-inteligente.jpg',
+     'Relógio inteligente fictício com monitoramento de atividades e notificações.'),
+    ('Caixa de Som Brisa', 'Eletrônicos', 12, '249.00', 'caixa-de-som.jpg',
+     'Caixa de som portátil com conexão sem fio e acabamento em tecido terracota.'),
+    ('Caneca Térmica Nuvem', 'Casa', 20, '119.00', 'caneca-termica.jpg',
+     'Caneca térmica de cerâmica com tampa, ideal para bebidas quentes ou frias.'),
 ]
 
 
@@ -30,13 +36,16 @@ class Command(BaseCommand):
         if not settings.DEBUG:
             raise CommandError('Use apenas em desenvolvimento (DEBUG=True).')
 
-        for descricao, nome_categoria, quantidade, valor, imagem in PRODUTOS:
+        for descricao, nome_categoria, quantidade, valor, imagem, detalhes in PRODUTOS:
             categoria, _ = Categoria.objects.get_or_create(nome=nome_categoria)
             produto, _ = Produto.objects.get_or_create(
                 descricao=descricao,
                 defaults={'categoria': categoria, 'quantidade': quantidade, 'valor': Decimal(valor)},
             )
-            # Não substitui uma imagem que já tenha sido enviada
+            # Completa só o que estiver vazio: não substitui o que já foi cadastrado
+            if not produto.detalhes:
+                produto.detalhes = detalhes
+                produto.save()
             if not produto.imagem:
                 with (IMAGENS / imagem).open('rb') as arquivo:
                     produto.imagem.save(imagem, File(arquivo))
