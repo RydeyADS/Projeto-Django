@@ -26,12 +26,12 @@ from .forms import (
 )
 from .models import Caixa, Categoria, ItemPedido, Movimento, Pedido, Produto
 
-# Sistema de gestão: todas as páginas da loja são só para a equipe
+# Equipe (operador ou administrador): só ver, abrir e fechar o caixa
 somente_equipe = staff_member_required(login_url='acessar')
 
 
 def somente_admin(view):
-    """Sangria e cancelamento: só o administrador (superusuário)."""
+    """Todo o resto: só o administrador (superusuário)."""
     @wraps(view)
     def verificar(request, *args, **kwargs):
         if not request.user.is_superuser:
@@ -70,6 +70,9 @@ def _excluir(request, objeto, destino):
 
 @somente_equipe
 def listar_produtos(request):
+    # É a página inicial: o operador segue para o caixa em vez de ver "acesso negado"
+    if not request.user.is_superuser:
+        return redirect('caixa')
     busca = request.GET.get('q', '').strip()
     produtos = Produto.objects.select_related('categoria')
     if busca:
@@ -77,7 +80,7 @@ def listar_produtos(request):
     return render(request, 'loja/produtos.html', {'produtos': produtos, 'busca': busca})
 
 
-@somente_equipe
+@somente_admin
 def detalhar_produto(request, id):
     produto = get_object_or_404(Produto, pk=id)
     relacionados = []
@@ -87,45 +90,45 @@ def detalhar_produto(request, id):
     return render(request, 'loja/detalhes-produto.html', contexto)
 
 
-@somente_equipe
+@somente_admin
 def adicionar_produto(request):
     form = ProdutoForm(request.POST or None, request.FILES or None)
     return _salvar(request, form, 'Cadastrar Novo Produto', 'Produto cadastrado com sucesso.', 'listar-produtos')
 
 
-@somente_equipe
+@somente_admin
 def editar_produto(request, id):
     produto = get_object_or_404(Produto, pk=id)
     form = ProdutoForm(request.POST or None, request.FILES or None, instance=produto)
     return _salvar(request, form, 'Editar Produto', 'Produto atualizado com sucesso.', 'listar-produtos')
 
 
-@somente_equipe
+@somente_admin
 def excluir_produto(request, id):
     return _excluir(request, get_object_or_404(Produto, pk=id), 'listar-produtos')
 
 
 # Categorias
 
-@somente_equipe
+@somente_admin
 def listar_categorias(request):
     return render(request, 'loja/categorias.html', {'categorias': Categoria.objects.all()})
 
 
-@somente_equipe
+@somente_admin
 def adicionar_categoria(request):
     form = CategoriaForm(request.POST or None)
     return _salvar(request, form, 'Cadastrar Nova Categoria', 'Categoria cadastrada com sucesso.', 'listar-categorias')
 
 
-@somente_equipe
+@somente_admin
 def editar_categoria(request, id):
     categoria = get_object_or_404(Categoria, pk=id)
     form = CategoriaForm(request.POST or None, instance=categoria)
     return _salvar(request, form, 'Editar Categoria', 'Categoria atualizada com sucesso.', 'listar-categorias')
 
 
-@somente_equipe
+@somente_admin
 def excluir_categoria(request, id):
     return _excluir(request, get_object_or_404(Categoria, pk=id), 'listar-categorias')
 
@@ -135,7 +138,7 @@ def excluir_categoria(request, id):
 COMPRAS_POR_PAGINA = 10
 
 
-@somente_equipe
+@somente_admin
 def listar_compras(request):
     compras = (
         Pedido.objects.select_related('caixa', 'registrado_por')
@@ -155,7 +158,7 @@ def listar_compras(request):
     return render(request, 'loja/compras.html', contexto)
 
 
-@somente_equipe
+@somente_admin
 def comprovante(request, id):
     compra = get_object_or_404(Pedido.objects.select_related('registrado_por'), pk=id)
     contexto = {'compra': compra, 'itens': compra.itens.select_related('produto')}
@@ -171,7 +174,7 @@ def _ja_registrada(request, compra):
     return redirect('comprovante', compra.pk)
 
 
-@somente_equipe
+@somente_admin
 @never_cache  # voltar à tela depois de vender gera uma chave nova
 def registrar_compra(request):
     atual = _caixa_aberto()
@@ -254,6 +257,8 @@ def _caixa_aberto():
 @somente_equipe
 def ver_caixa(request, id=None):
     """Sem id: o caixa aberto e o histórico. Com id: os detalhes daquele caixa."""
+    if id and not request.user.is_superuser:
+        raise PermissionDenied
     selecionado = get_object_or_404(Caixa, pk=id) if id else _caixa_aberto()
     contexto = {
         'caixa': selecionado,
@@ -303,8 +308,17 @@ def fechar_caixa(request):
         except caixa.OperacaoRecusada as recusa:
             messages.error(request, str(recusa))
         else:
-            messages.success(request, f'{atual} fechado.')
-        return redirect('detalhar-caixa', atual.pk)
+            atual.refresh_from_db()
+            # O operador não abre os detalhes, então a conferência vai na mensagem
+            messages.success(
+                request,
+                f'{atual} fechado. Esperado: R$ {formats.localize(atual.valor_esperado)}. '
+                f'Contado: R$ {formats.localize(atual.valor_contado)}. '
+                f'Diferença: R$ {formats.localize(atual.diferenca)}.',
+            )
+        if request.user.is_superuser:
+            return redirect('detalhar-caixa', atual.pk)
+        return redirect('caixa')
 
     aviso = 'Conte o dinheiro da gaveta. Depois de fechado, o caixa não pode ser alterado.'
     return _formulario(request, form, 'Fechar Caixa', aviso, 'Fechar caixa', 'caixa')
@@ -331,7 +345,7 @@ def _registrar_movimento(request, tipo):
     return _formulario(request, form, Movimento.TIPOS[tipo], aviso, 'Registrar', 'caixa')
 
 
-@somente_equipe
+@somente_admin
 def suprimento(request):
     return _registrar_movimento(request, 'suprimento')
 
@@ -348,7 +362,7 @@ def _vendas(**filtro):
     return compras.aggregate(quantidade=Count('id'), total=Sum('total', default=0))
 
 
-@somente_equipe
+@somente_admin
 def painel(request):
     hoje = timezone.localdate()
     mes = _vendas(criado_em__date__gte=hoje.replace(day=1))

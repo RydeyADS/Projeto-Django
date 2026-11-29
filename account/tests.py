@@ -14,7 +14,7 @@ class ContaTests(TestCase):
 
     def test_login_e_logout_da_equipe(self):
         self.assertContains(self.client.get(reverse('acessar')), 'Entrar')
-        self.assertRedirects(self.entrar(), reverse('listar-produtos'))
+        self.assertRedirects(self.entrar(), reverse('caixa'))
         self.assertIn('_auth_user_id', self.client.session)
 
         self.assertRedirects(self.client.post(reverse('sair')), reverse('acessar'))
@@ -44,4 +44,4 @@ class ContaTests(TestCase):
 
     def test_next_externo_e_ignorado(self):
         resposta = self.entrar(reverse('acessar') + '?next=https://exemplo.com/')
-        self.assertEqual(resposta.url, reverse('listar-produtos'))
+        self.assertEqual(resposta.url, reverse('caixa'))

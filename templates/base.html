@@ -16,10 +16,14 @@
                 <a href="{% url "listar-produtos" %}">Loja</a>
             </div>
             <ul class="nav-links">
-                {% if user.is_staff %}
+                {% if user.is_superuser %}
                     <li><a href="{% url "listar-produtos" %}">Produtos</a></li>
                     <li><a href="{% url "listar-categorias" %}">Categorias</a></li>
+                {% endif %}
+                {% if user.is_staff %}
                     <li><a href="{% url "caixa" %}">Caixa</a></li>
+                {% endif %}
+                {% if user.is_superuser %}
                     <li><a href="{% url "listar-compras" %}">Compras</a></li>
                     <li><a href="{% url "painel" %}">Painel</a></li>
                 {% endif %}

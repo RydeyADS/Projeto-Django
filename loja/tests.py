@@ -61,13 +61,13 @@ class AcessoTests(LojaTestCase):
         produto, categoria = [self.produto.pk], [self.categoria.pk]
         caixa = self.abrir_caixa()
         compra = Pedido.objects.create(nome='Ana', pagamento='pix', total=1, caixa=caixa)
-        self.urls_admin = [reverse('sangria'), reverse('cancelar-compra', args=[compra.pk])]
-        self.urls = [
-            reverse('caixa'),
+        # Com um caixa aberto, a tela de abertura redireciona; ela é testada à parte
+        self.urls_operador = [reverse('caixa'), reverse('fechar-caixa')]
+        self.urls_admin = [
+            reverse('sangria'),
+            reverse('cancelar-compra', args=[compra.pk]),
             reverse('detalhar-caixa', args=[caixa.pk]),
-            reverse('fechar-caixa'),
             reverse('suprimento'),
-            reverse('listar-produtos'),
             reverse('detalhar-produto', args=produto),
             reverse('adicionar-produto'),
             reverse('editar-produto', args=produto),
@@ -84,7 +84,8 @@ class AcessoTests(LojaTestCase):
 
     def assert_bloqueado(self):
         dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '1', 'nome': 'Nova', 'motivo': 'x', 'valor_contado': 0}
-        for url in self.urls + self.urls_admin + [reverse('abrir-caixa')]:
+        todas = self.urls_operador + self.urls_admin + [reverse('abrir-caixa'), reverse('listar-produtos')]
+        for url in todas:
             for resposta in (self.client.get(url), self.client.post(url, dados)):
                 self.assertRedirects(resposta, f"{reverse('acessar')}?next={url}", fetch_redirect_response=False)
         self.assertEqual(list(Produto.objects.values_list('descricao', flat=True)), ['Mouse'])
@@ -100,25 +101,50 @@ class AcessoTests(LojaTestCase):
         self.client.force_login(User.objects.create_user('comum'))
         self.assert_bloqueado()
 
-    def test_equipe_acessa_tudo(self):
-        self.entrar_como_equipe()
-        for url in self.urls:
+    def test_administrador_acessa_tudo(self):
+        self.entrar_como_admin()
+        for url in self.urls_operador + self.urls_admin + [reverse('listar-produtos')]:
             self.assertEqual(self.client.get(url).status_code, 200, url)
         # GET na exclusão só pede confirmação
         self.assertTrue(Produto.objects.filter(pk=self.produto.pk).exists())
 
-    def test_sangria_e_cancelamento_so_para_administrador(self):
+    def test_operador_so_acessa_o_caixa(self):
         self.entrar_como_equipe()
-        for url in self.urls_admin:
-            self.assertEqual(self.client.get(url).status_code, 403)
-            self.assertEqual(self.client.post(url, {'valor': 1, 'motivo': 'x'}).status_code, 403)
-        self.assertFalse(Movimento.objects.exists())
-        self.assertIsNone(Pedido.objects.get().cancelada_em)
-        self.assertNotContains(self.client.get(reverse('caixa')), reverse('sangria'))
-
-        self.entrar_como_admin()
-        for url in self.urls_admin:
+        for url in self.urls_operador:
             self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertRedirects(self.client.get(reverse('listar-produtos')), reverse('caixa'))
+
+        dados = {'descricao': 'Teclado', 'quantidade': 5, 'valor': '1', 'nome': 'Nova', 'motivo': 'x'}
+        for url in self.urls_admin:
+            for resposta in (self.client.get(url), self.client.post(url, dados)):
+                self.assertContains(resposta, 'Acesso negado', status_code=403, msg_prefix=url)
+        self.assertEqual(list(Produto.objects.values_list('descricao', flat=True)), ['Mouse'])
+        self.assertEqual(list(Categoria.objects.values_list('nome', flat=True)), ['Informática'])
+        self.assertEqual(Pedido.objects.count(), 1)
+        self.assertIsNone(Pedido.objects.get().cancelada_em)
+        self.assertFalse(Movimento.objects.exists())
+
+    def test_tela_do_operador_nao_oferece_o_que_ele_nao_pode(self):
+        self.entrar_como_equipe()
+        resposta = self.client.get(reverse('caixa'))
+        self.assertContains(resposta, reverse('fechar-caixa'))
+        # O logotipo aponta para "/", que leva o operador de volta ao caixa
+        for url in self.urls_admin:
+            self.assertNotContains(resposta, f'href="{url}"')
+
+    def test_operador_abre_e_fecha_o_caixa(self):
+        Pedido.objects.all().delete()
+        Caixa.objects.all().delete()
+        self.entrar_como_equipe()
+        self.assertEqual(self.client.get(reverse('abrir-caixa')).status_code, 200)
+        self.client.post(reverse('abrir-caixa'), {'valor_inicial': '100'})
+        resposta = self.client.post(reverse('fechar-caixa'), {'valor_contado': '99.50'}, follow=True)
+
+        self.assertRedirects(resposta, reverse('caixa'))
+        self.assertContains(resposta, 'Esperado: R$ 100,00. Contado: R$ 99,50. Diferença: R$ -0,50.')
+        caixa = Caixa.objects.get()
+        self.assertEqual((caixa.aberto, caixa.aberto_por, caixa.fechado_por), (False, self.equipe, self.equipe))
+        self.assertNotContains(resposta, 'Caixas anteriores')
 
     def test_carrinho_nao_existe_mais(self):
         self.assertEqual(self.client.get('/carrinho/').status_code, 404)
@@ -129,7 +155,7 @@ class ProdutoTests(LojaTestCase):
 
     def setUp(self):
         super().setUp()
-        self.entrar_como_equipe()
+        self.entrar_como_admin()
 
     def test_lista_em_cartoes(self):
         resposta = self.client.get(reverse('listar-produtos'))
@@ -198,7 +224,7 @@ class CompraTests(LojaTestCase):
         super().setUp()
         self.outro = Produto.objects.create(descricao='Zip', quantidade=5, valor=Decimal('1.00'))
         self.caixa = self.abrir_caixa()
-        self.entrar_como_equipe()
+        self.entrar_como_admin()
 
     def assert_nada_gravado(self):
         self.assertFalse(Pedido.objects.exists())
@@ -269,7 +295,7 @@ class VendaTests(LojaTestCase):
     def setUp(self):
         super().setUp()
         self.caixa = self.abrir_caixa()
-        self.entrar_como_equipe()
+        self.entrar_como_admin()
 
     def estoque(self):
         self.produto.refresh_from_db()
@@ -329,7 +355,7 @@ class VendaTests(LojaTestCase):
         compra = Pedido.objects.get()
         url = reverse('comprovante', args=[compra.pk])
         resposta = self.client.get(url)
-        for texto in ('Maria', 'Mouse', 'R$ 49,90', 'R$ 99,80', 'Troco: R$ 0,20', 'equipe', 'sem valor fiscal'):
+        for texto in ('Maria', 'Mouse', 'R$ 49,90', 'R$ 99,80', 'Troco: R$ 0,20', 'admin', 'sem valor fiscal'):
             self.assertContains(resposta, texto)
         self.assertNotContains(resposta, 'CANCELADA')
 
@@ -341,7 +367,7 @@ class VendaTests(LojaTestCase):
 class ConsultaTests(LojaTestCase):
     def setUp(self):
         super().setUp()
-        self.entrar_como_equipe()
+        self.entrar_como_admin()
 
     def compra(self, dia, pagamento='pix'):
         compra = Pedido.objects.create(nome=f'Cliente {dia}', pagamento=pagamento, total=1)

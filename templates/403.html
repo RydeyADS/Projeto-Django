@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <h2>Acesso negado</h2>
+        <p>Sua conta não tem permissão para esta página.</p>
+        <div class="form-actions">
+            <a href="{% url "caixa" %}" class="btn-primary">Ir para o Caixa</a>
+        </div>
+    </section>
+{% endblock conteudo %}
