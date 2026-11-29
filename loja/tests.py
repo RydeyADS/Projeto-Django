@@ -1,4 +1,5 @@
 import io
+import os
 import shutil
 import tempfile
 from decimal import Decimal
@@ -217,9 +218,16 @@ class CarrinhoTests(LojaTestCase):
 
 
 class PopularTests(TestCase):
-    @override_settings(DEBUG=True)
     def test_popular_pode_rodar_duas_vezes(self):
-        for _ in range(2):
+        pasta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, pasta)
+        with override_settings(DEBUG=True, MEDIA_ROOT=pasta):
             call_command('popular', stdout=io.StringIO())
+            imagens = sorted(p.imagem.name for p in Produto.objects.all())
+            call_command('popular', stdout=io.StringIO())
+            # Todos com imagem, e a segunda execução não troca nem duplica arquivos
+            self.assertTrue(all(imagens))
+            self.assertEqual(sorted(p.imagem.name for p in Produto.objects.all()), imagens)
+            self.assertEqual(len(os.listdir(os.path.join(pasta, 'produtos'))), 6)
         self.assertEqual((Produto.objects.count(), Categoria.objects.count(), Pedido.objects.count()), (6, 3, 1))
         self.assertTrue(self.client.login(username='cliente', password='cliente123'))

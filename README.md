@@ -20,7 +20,7 @@ Acesse http://127.0.0.1:8000/.
 .\.venv\Scripts\python.exe manage.py popular
 ```
 
-Cria categorias, produtos, um pedido e o usuário `cliente` (senha `cliente123`). Funciona apenas com `DEBUG=True`.
+Cria categorias, produtos com imagem, um pedido e o usuário `cliente` (senha `cliente123`). Funciona apenas com `DEBUG=True`.
 
 ## Quem pode fazer o quê
 
