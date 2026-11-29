@@ -2,7 +2,10 @@ import io
 import os
 import shutil
 import tempfile
+import uuid
+from datetime import datetime
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -10,9 +13,11 @@ from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 
 from . import caixa as caixa_ops
+from . import views
 from .models import Caixa, Categoria, Movimento, Pedido, Produto
 
 
@@ -35,12 +40,16 @@ class LojaTestCase(TestCase):
         dono = User.objects.get_or_create(username='dono', defaults={'is_staff': True})[0]
         return Caixa.objects.create(aberto_por=dono, valor_inicial=Decimal(valor))
 
-    def registrar(self, *itens, **campos):
-        """Envia o formulário como o navegador: 5 linhas, as não usadas em branco."""
-        dados = {'nome': 'Maria', 'pagamento': 'pix', 'valor_recebido': ''} | campos
-        dados |= {'itens-TOTAL_FORMS': 5, 'itens-INITIAL_FORMS': 0, 'itens-MIN_NUM_FORMS': 1, 'itens-MAX_NUM_FORMS': 5}
-        for indice in range(5):
-            produto, quantidade = itens[indice] if indice < len(itens) else ('', '')
+    def registrar(self, *itens, linhas=None, **campos):
+        """Envia o formulário como o navegador. Um item None é uma linha removida na tela."""
+        dados = {'nome': 'Maria', 'pagamento': 'pix', 'valor_recebido': '', 'chave': uuid.uuid4()} | campos
+        linhas = linhas or max(len(itens), 1)
+        dados |= {'itens-TOTAL_FORMS': linhas, 'itens-INITIAL_FORMS': 0, 'itens-MIN_NUM_FORMS': 0, 'itens-MAX_NUM_FORMS': 50}
+        for indice in range(linhas):
+            item = itens[indice] if indice < len(itens) else ('', '')
+            if item is None:
+                continue
+            produto, quantidade = item
             dados[f'itens-{indice}-produto'] = getattr(produto, 'pk', produto)
             dados[f'itens-{indice}-quantidade'] = quantidade
         return self.client.post(reverse('registrar-compra'), dados)
@@ -69,6 +78,7 @@ class AcessoTests(LojaTestCase):
             reverse('excluir-categoria', args=categoria),
             reverse('listar-compras'),
             reverse('registrar-compra'),
+            reverse('comprovante', args=[compra.pk]),
             reverse('painel'),
         ]
 
@@ -202,9 +212,10 @@ class CompraTests(LojaTestCase):
         self.assertNotContains(resposta, 'Select an option')
 
     def test_registra_baixa_estoque_e_lista(self):
-        self.assertRedirects(self.registrar((self.produto, 2), (self.outro, 3)), reverse('listar-compras'))
+        resposta = self.registrar((self.produto, 2), (self.outro, 3))
 
         compra = Pedido.objects.get()
+        self.assertRedirects(resposta, reverse('comprovante', args=[compra.pk]))
         self.assertEqual((compra.nome, compra.total), ('Maria', Decimal('102.80')))
         self.assertEqual(compra.itens.count(), 2)
         self.produto.refresh_from_db()
@@ -252,6 +263,124 @@ class CompraTests(LojaTestCase):
         self.assertEqual(contexto['mais_vendidos'][0]['vendidos'], 2)
         self.assertEqual(contexto['mais_vendidos'][0]['receita'], Decimal('99.80'))
         self.assertEqual(contexto['semana'][-1]['quantidade'], 1)
+
+
+class VendaTests(LojaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.caixa = self.abrir_caixa()
+        self.entrar_como_equipe()
+
+    def estoque(self):
+        self.produto.refresh_from_db()
+        return self.produto.quantidade
+
+    def test_tela_envia_precos_para_a_previa(self):
+        resposta = self.client.get(reverse('registrar-compra'))
+        self.assertEqual(resposta.context['precos'], {str(self.produto.pk): {'valor': '49.90', 'estoque': 10}})
+        self.assertContains(resposta, 'registrar-compra.js')
+        self.assertContains(resposta, 'itens-__prefix__-produto')
+        self.assertIn('no-store', resposta['Cache-Control'])
+
+    def test_mais_de_cinco_itens(self):
+        self.registrar(*[(self.produto, 1)] * 8)
+        self.assertEqual(Pedido.objects.get().itens.count(), 8)
+        self.assertEqual(self.estoque(), 2)
+
+    def test_linhas_removidas_na_tela_sao_ignoradas(self):
+        self.registrar(None, (self.produto, 1), None, (self.produto, 2))
+        self.assertEqual(Pedido.objects.get().itens.count(), 2)
+
+    def test_todas_as_linhas_removidas(self):
+        self.assertContains(self.registrar(None, None), 'Informe pelo menos um produto.')
+        self.assertFalse(Pedido.objects.exists())
+
+    def test_limite_de_linhas(self):
+        self.registrar((self.produto, 1), linhas=51)
+        self.assertFalse(Pedido.objects.exists())
+
+    def test_envio_duplo_registra_uma_vez(self):
+        chave = uuid.uuid4()
+        primeira = self.registrar((self.produto, 2), chave=chave)
+        segunda = self.registrar((self.produto, 2), chave=chave)
+        self.assertEqual(primeira.url, segunda.url)
+        self.assertEqual(Pedido.objects.count(), 1)
+        self.assertEqual(self.estoque(), 8)
+        self.assertContains(self.client.get(segunda.url), 'nada foi duplicado')
+
+    def test_envios_simultaneos_sao_barrados_pelo_banco(self):
+        chave = uuid.uuid4()
+        self.registrar((self.produto, 2), chave=chave)
+        compra = Pedido.objects.get()
+        # Simula o segundo envio que consultou antes de o primeiro terminar
+        with mock.patch.object(views, '_compra_com_chave', side_effect=[None, compra]):
+            resposta = self.registrar((self.produto, 2), chave=chave)
+        self.assertEqual(resposta.url, reverse('comprovante', args=[compra.pk]))
+        self.assertEqual(Pedido.objects.count(), 1)
+        self.assertEqual(self.estoque(), 8)
+
+    def test_formularios_diferentes_registram_duas_vendas(self):
+        self.registrar((self.produto, 1))
+        self.registrar((self.produto, 1))
+        self.assertEqual(Pedido.objects.count(), 2)
+
+    def test_comprovante(self):
+        self.registrar((self.produto, 2), pagamento='dinheiro', valor_recebido='100')
+        compra = Pedido.objects.get()
+        url = reverse('comprovante', args=[compra.pk])
+        resposta = self.client.get(url)
+        for texto in ('Maria', 'Mouse', 'R$ 49,90', 'R$ 99,80', 'Troco: R$ 0,20', 'equipe', 'sem valor fiscal'):
+            self.assertContains(resposta, texto)
+        self.assertNotContains(resposta, 'CANCELADA')
+
+        Pedido.objects.update(cancelada_em=timezone.now())
+        self.assertContains(self.client.get(url), 'COMPRA CANCELADA')
+        self.assertEqual(self.client.get(reverse('comprovante', args=[999])).status_code, 404)
+
+
+class ConsultaTests(LojaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.entrar_como_equipe()
+
+    def compra(self, dia, pagamento='pix'):
+        compra = Pedido.objects.create(nome=f'Cliente {dia}', pagamento=pagamento, total=1)
+        momento = timezone.make_aware(datetime(2026, 3, dia, 23, 30))
+        Pedido.objects.filter(pk=compra.pk).update(criado_em=momento)
+        return compra
+
+    def listar(self, **parametros):
+        return self.client.get(reverse('listar-compras'), parametros)
+
+    def nomes(self, resposta):
+        return [compra.nome for compra in resposta.context['pagina']]
+
+    def test_filtra_por_periodo_e_pagamento(self):
+        self.compra(1)
+        self.compra(2, 'dinheiro')
+        self.compra(3)
+        self.assertEqual(self.nomes(self.listar(de='2026-03-02')), ['Cliente 3', 'Cliente 2'])
+        # As datas do filtro incluem o dia inteiro, no horário local
+        self.assertEqual(self.nomes(self.listar(de='2026-03-02', ate='2026-03-02')), ['Cliente 2'])
+        self.assertEqual(self.nomes(self.listar(ate='2026-03-02', pagamento='pix')), ['Cliente 1'])
+        self.assertContains(self.listar(de='2026-04-01'), 'Nenhuma compra encontrada.')
+
+    def test_filtro_invalido_mostra_erro(self):
+        self.compra(1)
+        for parametros in ({'de': 'ontem'}, {'pagamento': 'fiado'}):
+            resposta = self.listar(**parametros)
+            self.assertTrue(resposta.context['filtro'].errors)
+            self.assertEqual(resposta.status_code, 200)
+
+    def test_pagina_de_dez_mantendo_o_filtro(self):
+        for dia in range(1, 13):
+            self.compra(dia)
+        self.compra(13, 'dinheiro')
+        primeira = self.listar(pagamento='pix')
+        self.assertEqual(len(primeira.context['pagina']), 10)
+        self.assertContains(primeira, '?pagamento=pix&amp;pagina=2')
+        self.assertEqual(self.nomes(self.listar(pagamento='pix', pagina=2)), ['Cliente 2', 'Cliente 1'])
+        self.assertEqual(self.listar(pagina='abc').context['pagina'].number, 1)
 
 
 class CaixaTests(LojaTestCase):

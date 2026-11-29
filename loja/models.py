@@ -145,6 +145,8 @@ class Pedido(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+'
     )
     motivo_cancelamento = models.CharField(max_length=200, blank=True)
+    # Identifica o envio do formulário: o banco recusa a mesma compra duas vezes
+    chave = models.UUIDField(unique=True, null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ['-criado_em']
@@ -171,3 +173,7 @@ class ItemPedido(models.Model):
     quantidade = models.PositiveIntegerField(validators=[MinValueValidator(1)], verbose_name='Quantidade')
     # Preço no momento da compra: mudar o produto depois não altera a compra
     valor = models.DecimalField(max_digits=10, decimal_places=2)
+
+    @property
+    def subtotal(self):
+        return self.valor * self.quantidade

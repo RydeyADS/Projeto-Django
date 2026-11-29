@@ -16,6 +16,7 @@ urlpatterns = [
     path('compras/', views.listar_compras, name='listar-compras'),
     path('compras/registrar/', views.registrar_compra, name='registrar-compra'),
     path('compras/<int:id>/cancelar/', views.cancelar_compra, name='cancelar-compra'),
+    path('compras/<int:id>/comprovante/', views.comprovante, name='comprovante'),
 
     path('caixa/', views.ver_caixa, name='caixa'),
     path('caixa/<int:id>/', views.ver_caixa, name='detalhar-caixa'),

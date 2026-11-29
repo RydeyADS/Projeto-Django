@@ -1,6 +1,11 @@
 {{ form.non_field_errors }}
 
-{% for campo in form %}
+{% for campo in form.hidden_fields %}
+    {{ campo.errors }}
+    {{ campo }}
+{% endfor %}
+
+{% for campo in form.visible_fields %}
     <div class="form-group">
         {{ campo.as_field_group }}
     </div>

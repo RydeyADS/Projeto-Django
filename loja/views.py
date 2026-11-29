@@ -5,10 +5,12 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models import Count, DecimalField, F, ProtectedError, Sum
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import formats, timezone
+from django.views.decorators.cache import never_cache
 
 from . import caixa
 from .forms import (
@@ -16,6 +18,7 @@ from .forms import (
     CancelamentoForm,
     CategoriaForm,
     FechamentoForm,
+    FiltroComprasForm,
     ItensFormSet,
     MovimentoForm,
     PedidoForm,
@@ -129,13 +132,47 @@ def excluir_categoria(request, id):
 
 # Compras
 
+COMPRAS_POR_PAGINA = 10
+
+
 @somente_equipe
 def listar_compras(request):
-    compras = Pedido.objects.select_related('caixa', 'registrado_por').prefetch_related('itens__produto')
-    return render(request, 'loja/compras.html', {'compras': compras})
+    compras = (
+        Pedido.objects.select_related('caixa', 'registrado_por')
+        .prefetch_related('itens__produto')
+        .order_by('-criado_em', '-pk')
+    )
+    filtro = FiltroComprasForm(request.GET or None)
+    filtrado = False
+    if filtro.is_valid():
+        campos = {'de': 'criado_em__date__gte', 'ate': 'criado_em__date__lte', 'pagamento': 'pagamento'}
+        condicoes = {campo: filtro.cleaned_data[nome] for nome, campo in campos.items() if filtro.cleaned_data[nome]}
+        compras = compras.filter(**condicoes)
+        filtrado = bool(condicoes)
+
+    pagina = Paginator(compras, COMPRAS_POR_PAGINA).get_page(request.GET.get('pagina'))
+    contexto = {'pagina': pagina, 'filtro': filtro, 'filtrado': filtrado}
+    return render(request, 'loja/compras.html', contexto)
 
 
 @somente_equipe
+def comprovante(request, id):
+    compra = get_object_or_404(Pedido.objects.select_related('registrado_por'), pk=id)
+    contexto = {'compra': compra, 'itens': compra.itens.select_related('produto')}
+    return render(request, 'loja/comprovante.html', contexto)
+
+
+def _compra_com_chave(chave):
+    return Pedido.objects.filter(chave=chave).first()
+
+
+def _ja_registrada(request, compra):
+    messages.info(request, f'{compra} já tinha sido registrada: nada foi duplicado.')
+    return redirect('comprovante', compra.pk)
+
+
+@somente_equipe
+@never_cache  # voltar à tela depois de vender gera uma chave nova
 def registrar_compra(request):
     atual = _caixa_aberto()
     if not atual:
@@ -145,9 +182,15 @@ def registrar_compra(request):
     form = PedidoForm(request.POST or None)
     itens = ItensFormSet(request.POST or None)
     if request.method == 'POST' and all([form.is_valid(), itens.is_valid()]):
+        chave = form.cleaned_data['chave']
+        repetida = _compra_com_chave(chave)
+        if repetida:
+            return _ja_registrada(request, repetida)
+
         # Linhas deixadas em branco chegam como dicionários vazios
         escolhidos = [item for item in itens.cleaned_data if item]
         compra = form.save(commit=False)
+        compra.chave = chave
         compra.caixa = atual
         compra.registrado_por = request.user
         compra.total = sum(item['produto'].valor * item['quantidade'] for item in escolhidos)
@@ -162,14 +205,23 @@ def registrar_compra(request):
                 caixa.gravar_compra(compra, escolhidos)
             except caixa.OperacaoRecusada as recusa:
                 form.add_error(None, str(recusa))
+            except IntegrityError:
+                # Dois envios ao mesmo tempo: o outro gravou primeiro
+                repetida = _compra_com_chave(chave)
+                if not repetida:
+                    raise
+                return _ja_registrada(request, repetida)
             else:
                 mensagem = f'Compra #{compra.pk} registrada. Total: R$ {formats.localize(compra.total)}.'
                 if compra.troco is not None:
                     mensagem += f' Troco: R$ {formats.localize(compra.troco)}.'
                 messages.success(request, mensagem)
-                return redirect('listar-compras')
+                return redirect('comprovante', compra.pk)
 
-    return render(request, 'loja/registrar-compra.html', {'form': form, 'itens': itens})
+    # Usados pelo JavaScript para mostrar a prévia; o total que vale é o calculado acima
+    precos = {str(p.pk): {'valor': str(p.valor), 'estoque': p.quantidade} for p in Produto.objects.all()}
+    contexto = {'form': form, 'itens': itens, 'precos': precos}
+    return render(request, 'loja/registrar-compra.html', contexto)
 
 
 @somente_admin
