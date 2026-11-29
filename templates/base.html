@@ -1,0 +1,48 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Loja</title>
+    <link rel="stylesheet" href="{% static "style.css" %}">
+</head>
+<body>
+
+    <header>
+        <nav class="navbar">
+            <div class="logo">
+                <a href="{% url "listar-produtos" %}">Loja</a>
+            </div>
+            <ul class="nav-links">
+                <li><a href="{% url "listar-produtos" %}">Produtos</a></li>
+                {% if user.is_authenticated %}
+                    <li>
+                        <form action="{% url "sair" %}" method="POST">
+                            {% csrf_token %}
+                            <button type="submit">Sair ({{ user.username }})</button>
+                        </form>
+                    </li>
+                {% else %}
+                    <li><a href="{% url "acessar" %}">Entrar</a></li>
+                    <li><a href="{% url "registrar" %}">Cadastrar</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </header>
+
+    <main class="container">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert {{message.tags}}" role="alert">
+                    {{message}}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        {% block conteudo %}
+        {% endblock conteudo %}
+    </main>
+</body>
+</html>
