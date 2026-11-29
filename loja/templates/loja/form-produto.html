@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <h2>{% if form.instance.pk %}Editar Produto{% else %}Cadastrar Novo Produto{% endif %}</h2>
+        <p class="subtitulo">Preencha os campos abaixo.</p>
+
+        {# action vazio: o mesmo template atende cadastro e edição #}
+        <form action="" method="POST">
+            {% csrf_token %}
+            {% include "campos-formulario.html" %}
+
+            <div class="form-actions">
+                <button class="btn-primary" type="submit">Salvar</button>
+                <a href="{% url "listar-produtos" %}" class="btn-secondary">Cancelar</a>
+            </div>
+        </form>
+    </section>
+{% endblock conteudo %}

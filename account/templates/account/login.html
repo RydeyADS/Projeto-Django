@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <h2>Entrar</h2>
+        <p class="subtitulo">Não tem conta? <a href="{% url "registrar" %}">Cadastre-se</a></p>
+
+        {% if user.is_authenticated and request.GET.next %}
+            <div class="alert alert-warning" role="alert">
+                A conta {{ user.username }} não tem permissão para essa página. Entre com uma conta da equipe.
+            </div>
+        {% endif %}
+
+        {# action vazio mantém o ?next= na URL #}
+        <form action="" method="POST">
+            {% csrf_token %}
+            {% include "campos-formulario.html" %}
+
+            <div class="form-actions">
+                <button class="btn-primary" type="submit">Entrar</button>
+            </div>
+        </form>
+    </section>
+{% endblock conteudo %}
