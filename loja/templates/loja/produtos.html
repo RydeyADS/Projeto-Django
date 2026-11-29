@@ -7,9 +7,7 @@
                 <h2>Produtos</h2>
                 <p class="subtitulo">Produtos cadastrados na loja</p>
             </div>
-            {% if user.is_staff %}
-                <a href="{% url "adicionar-produto" %}" class="btn-primary">+ Novo Produto</a>
-            {% endif %}
+            <a href="{% url "adicionar-produto" %}" class="btn-primary">+ Novo Produto</a>
         </div>
 
         <form method="GET" class="busca" role="search">
@@ -17,45 +15,31 @@
             <button type="submit" class="btn-secondary">Buscar</button>
         </form>
 
-        <div class="tabela-container">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Imagem</th>
-                        <th>Descrição</th>
-                        <th>Categoria</th>
-                        <th>Quantidade</th>
-                        <th>Valor</th>
-                        <th>Ações</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for produto in produtos %}
-                        <tr>
-                            <td>
-                                {% if produto.imagem %}
-                                    <img src="{{ produto.imagem.url }}" alt="{{ produto.descricao }}" class="miniatura">
-                                {% else %}
-                                    —
-                                {% endif %}
-                            </td>
-                            <td>{{ produto.descricao }}</td>
-                            <td>{{ produto.categoria|default:"—" }}</td>
-                            <td>{{ produto.quantidade }}</td>
-                            <td>R$ {{ produto.valor }}</td>
-                            <td>
-                                <a href="{% url "detalhar-produto" produto.pk %}" class="btn-detalhes">Detalhes</a>
-                            </td>
-                        </tr>
-                    {% empty %}
-                        <tr>
-                            <td colspan="6">
-                                {% if busca %}Nenhum produto encontrado.{% else %}Não há produtos cadastrados.{% endif %}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <div class="cartoes">
+            {% for produto in produtos %}
+                <article class="cartao">
+                    {% if produto.imagem %}
+                        <img src="{{ produto.imagem.url }}" alt="{{ produto.descricao }}" class="cartao-foto">
+                    {% else %}
+                        <div class="cartao-foto sem-foto">Sem imagem</div>
+                    {% endif %}
+
+                    <div class="cartao-corpo">
+                        <span class="subtitulo">{{ produto.categoria|default:"Sem categoria" }}</span>
+                        <h3>{{ produto.descricao }}</h3>
+                        <p>{{ produto.detalhes|truncatechars:80 }}</p>
+                        <p class="cartao-preco">R$ {{ produto.valor }}</p>
+                        <span class="subtitulo">Em estoque: {{ produto.quantidade }}</span>
+
+                        <div class="form-actions">
+                            <a href="{% url "detalhar-produto" produto.pk %}" class="btn-secondary">Detalhes</a>
+                            <a href="{% url "editar-produto" produto.pk %}" class="btn-primary">Editar</a>
+                        </div>
+                    </div>
+                </article>
+            {% empty %}
+                <p>{% if busca %}Nenhum produto encontrado.{% else %}Não há produtos cadastrados.{% endif %}</p>
+            {% endfor %}
         </div>
     </section>
 {% endblock conteudo %}

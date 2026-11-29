@@ -1,5 +1,5 @@
-from django.forms import ModelForm
-from .models import Categoria, Pedido, Produto
+from django.forms import ModelForm, inlineformset_factory
+from .models import Categoria, ItemPedido, Pedido, Produto
 
 
 class ProdutoForm(ModelForm):
@@ -17,4 +17,18 @@ class CategoriaForm(ModelForm):
 class PedidoForm(ModelForm):
     class Meta:
         model = Pedido
-        fields = ['nome', 'endereco', 'pagamento']
+        fields = ['nome', 'pagamento']
+
+
+# shortcut: até 5 itens por compra, sem JavaScript; aumentar "extra" ou criar linhas dinâmicas se faltar
+ItensFormSet = inlineformset_factory(
+    Pedido,
+    ItemPedido,
+    fields=['produto', 'quantidade'],
+    min_num=1,
+    validate_min=True,
+    extra=4,
+    max_num=5,
+    validate_max=True,
+    can_delete=False,
+)

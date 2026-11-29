@@ -8,19 +8,15 @@
         <div class="metricas">
             <div class="descricao-box">
                 <strong>Vendas do dia</strong>
-                <p>{{ dia.quantidade }} pedido(s) — R$ {{ dia.total|floatformat:2 }}</p>
+                <p>{{ dia.quantidade }} compra(s) — R$ {{ dia.total|floatformat:2 }}</p>
             </div>
             <div class="descricao-box">
                 <strong>Vendas do mês</strong>
-                <p>{{ mes.quantidade }} pedido(s) — R$ {{ mes.total|floatformat:2 }}</p>
+                <p>{{ mes.quantidade }} compra(s) — R$ {{ mes.total|floatformat:2 }}</p>
             </div>
             <div class="descricao-box">
                 <strong>Ticket médio do mês</strong>
                 <p>R$ {{ ticket_medio|floatformat:2 }}</p>
-            </div>
-            <div class="descricao-box">
-                <strong>Clientes</strong>
-                <p>{{ clientes }}</p>
             </div>
             <div class="descricao-box">
                 <strong>Produtos</strong>
@@ -56,7 +52,7 @@
         <div class="tabela-container">
             <table>
                 <thead>
-                    <tr><th>Data</th><th>Pedidos</th><th>Total</th></tr>
+                    <tr><th>Data</th><th>Compras</th><th>Total</th></tr>
                 </thead>
                 <tbody>
                     {% for d in semana %}
@@ -72,23 +68,23 @@
     </section>
 
     <section class="card-painel espaco">
-        <h3>Últimos pedidos</h3>
+        <h3>Últimas compras</h3>
         <div class="tabela-container">
             <table>
                 <thead>
-                    <tr><th>Pedido</th><th>Cliente</th><th>Data</th><th>Pagamento</th><th>Total</th></tr>
+                    <tr><th>Compra</th><th>Cliente</th><th>Data</th><th>Pagamento</th><th>Total</th></tr>
                 </thead>
                 <tbody>
-                    {% for pedido in ultimos %}
+                    {% for compra in ultimas %}
                         <tr>
-                            <td>#{{ pedido.pk }}</td>
-                            <td>{{ pedido.cliente.username }}</td>
-                            <td>{{ pedido.criado_em|date:"d/m/Y H:i" }}</td>
-                            <td>{{ pedido.get_pagamento_display }}</td>
-                            <td>R$ {{ pedido.total }}</td>
+                            <td>#{{ compra.pk }}</td>
+                            <td>{{ compra.nome }}</td>
+                            <td>{{ compra.criado_em|date:"d/m/Y H:i" }}</td>
+                            <td>{{ compra.get_pagamento_display }}</td>
+                            <td>R$ {{ compra.total }}</td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="5">Nenhum pedido registrado.</td></tr>
+                        <tr><td colspan="5">Nenhuma compra registrada.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

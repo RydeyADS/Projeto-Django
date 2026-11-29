@@ -3,13 +3,7 @@
 {% block conteudo %}
     <section class="card-painel">
         <h2>Entrar</h2>
-        <p class="subtitulo">Não tem conta? <a href="{% url "registrar" %}">Cadastre-se</a></p>
-
-        {% if user.is_authenticated and request.GET.next %}
-            <div class="alert alert-warning" role="alert">
-                A conta {{ user.username }} não tem permissão para essa página. Entre com uma conta da equipe.
-            </div>
-        {% endif %}
+        <p class="subtitulo">Acesso restrito à equipe da loja.</p>
 
         {# action vazio mantém o ?next= na URL #}
         <form action="" method="POST">

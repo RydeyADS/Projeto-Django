@@ -1,6 +1,6 @@
-# Loja em Django
+# Gestão de Loja em Django
 
-Aplicação acadêmica de loja: produtos com imagem e categoria, busca, carrinho, pedidos de demonstração e painel de vendas.
+Aplicação acadêmica para a equipe de uma loja: produtos com imagem e categoria, busca, registro de compras com baixa de estoque e painel de vendas.
 
 ## Como rodar (Windows)
 
@@ -12,7 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Acesse http://127.0.0.1:8000/.
+Acesse http://127.0.0.1:8000/ e entre com a conta criada.
 
 ## Dados de demonstração (opcional)
 
@@ -20,17 +20,13 @@ Acesse http://127.0.0.1:8000/.
 .\.venv\Scripts\python.exe manage.py popular
 ```
 
-Cria categorias, produtos, um pedido e o usuário `cliente` (senha `cliente123`). Funciona apenas com `DEBUG=True`.
+Cria categorias, produtos com imagem e uma compra. Funciona apenas com `DEBUG=True`.
 
-## Quem pode fazer o quê
+## Acesso
 
-| Perfil | Acesso |
-|---|---|
-| Visitante | Ver, buscar e detalhar produtos |
-| Cliente (usuário logado) | Carrinho e finalização de compra |
-| Equipe (`is_staff`) | Produtos, categorias, painel de vendas e `/admin/` |
+Todo o sistema é restrito a contas da equipe (`is_staff`). Não há cadastro público: novas contas são criadas com `createsuperuser` ou em `/admin/`, marcando **Membro da equipe**.
 
-A compra é só uma demonstração: nenhum pagamento é processado.
+O registro de compra apenas anota a venda e baixa o estoque; nenhum pagamento é processado.
 
 ## Testes
 
