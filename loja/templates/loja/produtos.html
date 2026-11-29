@@ -12,11 +12,18 @@
             {% endif %}
         </div>
 
+        <form method="GET" class="busca" role="search">
+            <input type="search" name="q" value="{{ busca }}" placeholder="Buscar produto..." aria-label="Buscar produto">
+            <button type="submit" class="btn-secondary">Buscar</button>
+        </form>
+
         <div class="tabela-container">
             <table>
                 <thead>
                     <tr>
+                        <th>Imagem</th>
                         <th>Descrição</th>
+                        <th>Categoria</th>
                         <th>Quantidade</th>
                         <th>Valor</th>
                         <th>Ações</th>
@@ -25,7 +32,15 @@
                 <tbody>
                     {% for produto in produtos %}
                         <tr>
+                            <td>
+                                {% if produto.imagem %}
+                                    <img src="{{ produto.imagem.url }}" alt="{{ produto.descricao }}" class="miniatura">
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
                             <td>{{ produto.descricao }}</td>
+                            <td>{{ produto.categoria|default:"—" }}</td>
                             <td>{{ produto.quantidade }}</td>
                             <td>R$ {{ produto.valor }}</td>
                             <td>
@@ -34,7 +49,9 @@
                         </tr>
                     {% empty %}
                         <tr>
-                            <td colspan="4">Não há produtos cadastrados.</td>
+                            <td colspan="6">
+                                {% if busca %}Nenhum produto encontrado.{% else %}Não há produtos cadastrados.{% endif %}
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>

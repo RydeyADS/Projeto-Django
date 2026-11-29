@@ -17,7 +17,12 @@
             </div>
             <ul class="nav-links">
                 <li><a href="{% url "listar-produtos" %}">Produtos</a></li>
+                {% if user.is_staff %}
+                    <li><a href="{% url "listar-categorias" %}">Categorias</a></li>
+                    <li><a href="{% url "painel" %}">Painel</a></li>
+                {% endif %}
                 {% if user.is_authenticated %}
+                    <li><a href="{% url "carrinho" %}">Carrinho ({{ itens_no_carrinho }})</a></li>
                     <li>
                         <form action="{% url "sair" %}" method="POST">
                             {% csrf_token %}

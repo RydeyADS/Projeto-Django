@@ -68,6 +68,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'loja.context_processors.carrinho',
             ],
         },
     },
@@ -125,6 +126,17 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static')
 ]
+
+
+# Arquivos enviados pelos usuários (imagens dos produtos)
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+
+# Login e logout
+LOGIN_URL = 'acessar'
+LOGIN_REDIRECT_URL = 'listar-produtos'
+LOGOUT_REDIRECT_URL = 'acessar'
 
 
 # Email
