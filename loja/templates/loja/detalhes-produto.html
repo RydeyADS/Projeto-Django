@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <div class="header-secao">
+            <div>
+                <h2>{{ produto.descricao }}</h2>
+                <p class="subtitulo">Detalhes do produto</p>
+            </div>
+            <a href="{% url "listar-produtos" %}" class="btn-secondary">Voltar para Produtos</a>
+        </div>
+
+        <div class="descricao-box">
+            <strong>Quantidade em estoque:</strong>
+            <p>{{ produto.quantidade }}</p>
+        </div>
+
+        <div class="descricao-box">
+            <strong>Valor:</strong>
+            <p>R$ {{ produto.valor }}</p>
+        </div>
+
+        {% if user.is_staff %}
+            <div class="form-actions">
+                <a href="{% url "editar-produto" produto.pk %}" class="btn-primary">Editar</a>
+                <a href="{% url "excluir-produto" produto.pk %}" class="btn-perigo">Excluir</a>
+            </div>
+        {% endif %}
+    </section>
+{% endblock conteudo %}

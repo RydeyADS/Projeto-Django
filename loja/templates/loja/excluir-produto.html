@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <h2>Excluir Produto</h2>
+        <p>Deseja mesmo excluir <strong>{{ produto.descricao }}</strong>? Essa ação não pode ser desfeita.</p>
+
+        <form action="{% url "excluir-produto" produto.pk %}" method="POST">
+            {% csrf_token %}
+            <div class="form-actions">
+                <button class="btn-perigo" type="submit">Excluir</button>
+                <a href="{% url "detalhar-produto" produto.pk %}" class="btn-secondary">Cancelar</a>
+            </div>
+        </form>
+    </section>
+{% endblock conteudo %}

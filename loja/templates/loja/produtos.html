@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel">
+        <div class="header-secao">
+            <div>
+                <h2>Produtos</h2>
+                <p class="subtitulo">Produtos cadastrados na loja</p>
+            </div>
+            {% if user.is_staff %}
+                <a href="{% url "adicionar-produto" %}" class="btn-primary">+ Novo Produto</a>
+            {% endif %}
+        </div>
+
+        <div class="tabela-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Descrição</th>
+                        <th>Quantidade</th>
+                        <th>Valor</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for produto in produtos %}
+                        <tr>
+                            <td>{{ produto.descricao }}</td>
+                            <td>{{ produto.quantidade }}</td>
+                            <td>R$ {{ produto.valor }}</td>
+                            <td>
+                                <a href="{% url "detalhar-produto" produto.pk %}" class="btn-detalhes">Detalhes</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="4">Não há produtos cadastrados.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock conteudo %}
