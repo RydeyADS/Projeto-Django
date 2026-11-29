@@ -11,10 +11,16 @@ class ContaTests(TestCase):
 
     def test_cadastro_login_e_logout(self):
         resposta = self.client.post(reverse('registrar'), {
-            'username': 'maria', 'password1': SENHA, 'password2': SENHA,
+            'username': 'maria', 'first_name': 'Maria Silva', 'email': 'maria@exemplo.com',
+            'password1': SENHA, 'password2': SENHA,
         })
-        self.assertRedirects(resposta, reverse('acessar'))
-        self.assertFalse(User.objects.get(username='maria').is_staff)
+        self.assertRedirects(resposta, reverse('listar-produtos'))
+        usuario = User.objects.get(username='maria')
+        self.assertEqual((usuario.first_name, usuario.email), ('Maria Silva', 'maria@exemplo.com'))
+        self.assertFalse(usuario.is_staff)
+        # O cadastro já deixa o usuário logado
+        self.assertIn('_auth_user_id', self.client.session)
+        self.client.post(reverse('sair'))
 
         self.assertRedirects(self.entrar(), reverse('listar-produtos'))
         self.assertIn('_auth_user_id', self.client.session)
