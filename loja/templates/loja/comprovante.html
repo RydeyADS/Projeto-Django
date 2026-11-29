@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block conteudo %}
+    <section class="card-painel comprovante">
+        <h2>Loja — Comprovante</h2>
+        <p>{{ compra }} · {{ compra.criado_em|date:"d/m/Y H:i" }}</p>
+        {% if compra.cancelada_em %}
+            <p class="cancelada">COMPRA CANCELADA em {{ compra.cancelada_em|date:"d/m/Y H:i" }}</p>
+        {% endif %}
+        <p>Cliente: {{ compra.nome }}</p>
+        {% if compra.registrado_por %}
+            <p>Atendente: {{ compra.registrado_por.username }}</p>
+        {% endif %}
+
+        <div class="tabela-container">
+            <table>
+                <thead><tr><th>Produto</th><th>Qtd.</th><th>Preço</th><th>Subtotal</th></tr></thead>
+                <tbody>
+                    {% for item in itens %}
+                        <tr>
+                            <td>{{ item.produto.descricao }}</td>
+                            <td>{{ item.quantidade }}</td>
+                            <td class="sem-quebra">R$ {{ item.valor }}</td>
+                            <td class="sem-quebra">R$ {{ item.subtotal }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot><tr><th colspan="3">Total</th><th class="sem-quebra">R$ {{ compra.total }}</th></tr></tfoot>
+            </table>
+        </div>
+
+        <p>Pagamento: {{ compra.get_pagamento_display }}</p>
+        {% if compra.troco is not None %}
+            <p>Recebido: R$ {{ compra.valor_recebido }} · Troco: R$ {{ compra.troco|floatformat:2 }}</p>
+        {% endif %}
+        <p class="subtitulo">Documento sem valor fiscal.</p>
+
+        <div class="form-actions acoes-caixa nao-imprimir">
+            <button type="button" class="btn-primary" onclick="window.print()">Imprimir</button>
+            <a href="{% url "registrar-compra" %}" class="btn-secondary">Nova compra</a>
+            <a href="{% url "listar-compras" %}" class="btn-secondary">Ver compras</a>
+        </div>
+    </section>
+{% endblock conteudo %}

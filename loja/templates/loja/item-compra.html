@@ -1,0 +1,9 @@
+<fieldset class="item-compra">
+    <legend>Item</legend>
+    {{ item.non_field_errors }}
+    {% for campo in item.hidden_fields %}{{ campo }}{% endfor %}
+    <div class="form-group">{{ item.produto.as_field_group }}</div>
+    <div class="form-group">{{ item.quantidade.as_field_group }}</div>
+    <p class="item-resumo subtitulo"></p>
+    <button type="button" class="btn-detalhes remover-item">Remover item</button>
+</fieldset>

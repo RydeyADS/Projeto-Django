@@ -40,7 +40,14 @@ Todo o sistema é restrito a contas da equipe (`is_staff`). Não há cadastro p�
 4. **Cancelar:** devolve o estoque e mantém a compra no histórico. Compras de um caixa já fechado não podem ser canceladas.
 5. **Fechar:** informe o dinheiro contado. O sistema compara com o esperado (inicial + vendas em dinheiro + suprimentos − sangrias).
 
-O sistema apenas registra as vendas: não processa pagamentos nem emite nota fiscal.
+## Vendas e consultas
+
+- **Tela de venda:** use **Adicionar item** para incluir produtos. Preço, subtotal, total e troco aparecem durante o preenchimento (exige JavaScript).
+- **Envio duplo:** reenviar o mesmo formulário não registra a compra de novo.
+- **Consulta:** filtre as compras por período e forma de pagamento; são 10 por página.
+- **Comprovante:** aberto ao registrar a compra e pela lista, pronto para imprimir.
+
+O sistema apenas registra as vendas: não processa pagamentos nem emite nota fiscal. O comprovante não tem valor fiscal.
 
 ## Testes
 

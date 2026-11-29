@@ -5,10 +5,18 @@
         <div class="header-secao">
             <div>
                 <h2>Compras</h2>
-                <p class="subtitulo">Compras registradas na loja</p>
+                <p class="subtitulo">{{ pagina.paginator.count }} compra(s){% if filtrado %} no filtro{% endif %}</p>
             </div>
             <a href="{% url "registrar-compra" %}" class="btn-primary">+ Registrar Compra</a>
         </div>
+
+        <form method="GET" class="filtros">
+            {% for campo in filtro %}
+                <div class="form-group">{{ campo.as_field_group }}</div>
+            {% endfor %}
+            <button type="submit" class="btn-secondary">Filtrar</button>
+            <a href="{% url "listar-compras" %}" class="btn-secondary">Limpar</a>
+        </form>
 
         <div class="tabela-container">
             <table>
@@ -16,7 +24,7 @@
                     <tr><th>Compra</th><th>Data</th><th>Cliente</th><th>Itens</th><th>Pagamento</th><th>Total</th><th>Quem</th><th>Ações</th></tr>
                 </thead>
                 <tbody>
-                    {% for compra in compras %}
+                    {% for compra in pagina %}
                         <tr>
                             <td>#{{ compra.pk }}</td>
                             <td>{{ compra.criado_em|date:"d/m/Y H:i" }}</td>
@@ -35,21 +43,32 @@
                             <td class="sem-quebra">{% if compra.cancelada_em %}<s>R$ {{ compra.total }}</s>{% else %}R$ {{ compra.total }}{% endif %}</td>
                             <td>{{ compra.registrado_por.username|default:"—" }}</td>
                             <td>
+                                <a href="{% url "comprovante" compra.pk %}" class="btn-detalhes">Comprovante</a>
                                 {% if compra.cancelada_em %}
                                     <span class="cancelada">Cancelada</span>
                                     <div class="subtitulo">{{ compra.motivo_cancelamento }}</div>
                                 {% elif user.is_superuser and compra.pode_cancelar %}
                                     <a href="{% url "cancelar-compra" compra.pk %}" class="btn-detalhes">Cancelar</a>
-                                {% else %}
-                                    —
                                 {% endif %}
                             </td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="8">Nenhuma compra registrada.</td></tr>
+                        <tr><td colspan="8">{% if filtrado %}Nenhuma compra encontrada.{% else %}Nenhuma compra registrada.{% endif %}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+
+        {% if pagina.has_other_pages %}
+            <nav class="paginacao" aria-label="Páginas">
+                {% if pagina.has_previous %}
+                    <a href="{% querystring pagina=pagina.previous_page_number %}" class="btn-secondary">Anterior</a>
+                {% endif %}
+                <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                {% if pagina.has_next %}
+                    <a href="{% querystring pagina=pagina.next_page_number %}" class="btn-secondary">Próxima</a>
+                {% endif %}
+            </nav>
+        {% endif %}
     </section>
 {% endblock conteudo %}

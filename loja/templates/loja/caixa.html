@@ -111,7 +111,7 @@
                     <tbody>
                         {% for compra in compras %}
                             <tr>
-                                <td>#{{ compra.pk }}{% if compra.cancelada_em %} <span class="cancelada">Cancelada</span>{% endif %}</td>
+                                <td><a href="{% url "comprovante" compra.pk %}">#{{ compra.pk }}</a>{% if compra.cancelada_em %} <span class="cancelada">Cancelada</span>{% endif %}</td>
                                 <td>{{ compra.criado_em|date:"d/m H:i" }}</td>
                                 <td>{{ compra.nome }}</td>
                                 <td>{{ compra.get_pagamento_display }}</td>
